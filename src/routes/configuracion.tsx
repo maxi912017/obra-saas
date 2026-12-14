@@ -65,7 +65,7 @@ export const Route = createFileRoute("/configuracion")({
       { title: "Configuración — ObraPro" },
       {
         name: "description",
-        content: "Copias de seguridad en Supabase Storage, PDFs en la nube, equipo y referencias.",
+        content: "Copias de seguridad en la nube, PDFs archivados, logo propio y referencias.",
       },
     ],
   }),
@@ -161,7 +161,7 @@ function Configuracion() {
     setSubiendoBackup(true);
     try {
       await subirBackupNube();
-      toast.success("Copia de seguridad guardada en Supabase Storage.");
+      toast.success("Backup guardado en la nube.");
       await cargarNube();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "No se pudo subir la copia.");
@@ -465,21 +465,32 @@ function Configuracion() {
       {cloud.configured && cloud.session && (
         <>
           <Panel
-            title="Copias de seguridad en la nube (Storage · backups)"
-            desc="Guardá una foto completa de obras, empleados, pagos, contactos, compras y parámetros en Supabase Storage."
+            title="Copias de seguridad en la nube"
+            desc="Guardá una copia completa de tus obras, empleados, pagos, contactos, compras y parámetros en la nube."
             actions={
-              canEditCloud(cloud.profile) ? (
+              esPlanTrial ? (
+                <Button asChild size="sm" variant="outline">
+                  <a href={portalRenewUrl} target="_blank" rel="noreferrer">
+                    <Sparkles className="h-4 w-4" /> Desbloquear con Premium
+                  </a>
+                </Button>
+              ) : canEditCloud(cloud.profile) ? (
                 <Button size="sm" onClick={guardarBackupNube} disabled={subiendoBackup}>
                   <CloudUpload className="h-4 w-4" />{" "}
-                  {subiendoBackup ? "Subiendo…" : "Guardar copia en la nube"}
+                  {subiendoBackup ? "Subiendo…" : "Guardar backup en la nube"}
                 </Button>
               ) : undefined
             }
           >
-            {backups.length === 0 ? (
+            {esPlanTrial ? (
               <Vacio>
-                Todavía no hay copias de seguridad guardadas en Supabase Storage. Creá la primera
-                con el botón de arriba.
+                Función Premium: pasate a un plan pago para guardar y restaurar backups completos
+                en la nube cuando lo necesites.
+              </Vacio>
+            ) : backups.length === 0 ? (
+              <Vacio>
+                Todavía no hay copias de seguridad guardadas en la nube. Creá la primera con el
+                botón de arriba.
               </Vacio>
             ) : (
               <ul className="divide-y">
@@ -548,7 +559,7 @@ function Configuracion() {
           </Panel>
 
           <Panel
-            title="Archivo de PDFs en la nube (Storage · pdfs)"
+            title="Archivo de PDFs en la nube"
             desc="Presupuestos exportados y documentos PDF subidos desde la calculadora o desde cada obra."
             actions={
               canEditCloud(cloud.profile) ? (
@@ -573,7 +584,7 @@ function Configuracion() {
                       setSubiendoPdf(true);
                       try {
                         await subirPdfNube({ blob: f, nombreArchivo: f.name });
-                        toast.success("PDF guardado en Storage.");
+                        toast.success("PDF guardado en la nube.");
                         await cargarNube();
                       } catch (err) {
                         toast.error(err instanceof Error ? err.message : "No se pudo subir el PDF.");
@@ -692,36 +703,46 @@ function Configuracion() {
         title="Respaldo local en archivo (.json)"
         desc="Descargá o restaurá un archivo JSON completo desde tu equipo."
         actions={
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" className="h-11 md:h-9" onClick={exportar}>
-              <Download className="h-4 w-4" /> Descargar
+          esPlanTrial ? (
+            <Button asChild size="sm" variant="outline">
+              <a href={portalRenewUrl} target="_blank" rel="noreferrer">
+                <Sparkles className="h-4 w-4" /> Desbloquear con Premium
+              </a>
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-11 md:h-9"
-              onClick={() => archivo.current?.click()}
-            >
-              <Upload className="h-4 w-4" /> Restaurar
-            </Button>
-            <input
-              ref={archivo}
-              type="file"
-              accept="application/json"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) importar(f);
-                e.target.value = "";
-              }}
-            />
-          </div>
+          ) : (
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" className="h-11 md:h-9" onClick={exportar}>
+                <Download className="h-4 w-4" /> Descargar
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-11 md:h-9"
+                onClick={() => archivo.current?.click()}
+              >
+                <Upload className="h-4 w-4" /> Restaurar
+              </Button>
+              <input
+                ref={archivo}
+                type="file"
+                accept="application/json"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) importar(f);
+                  e.target.value = "";
+                }}
+              />
+            </div>
+          )
         }
       >
         <p className="text-xs text-muted-foreground">
-          {cloud.configured
-            ? "La app guarda automáticamente en Supabase y mantiene caché local en este navegador para seguir funcionando rápido."
-            : "Los datos viven en este navegador (localStorage)."}
+          {esPlanTrial
+            ? "Función Premium: exportá e importá respaldos locales completos (.json) en cualquier momento."
+            : cloud.configured
+              ? "La app guarda automáticamente en la nube y mantiene caché local en este navegador para seguir funcionando rápido."
+              : "Los datos viven en este navegador (localStorage)."}
         </p>
       </Panel>
 
@@ -758,7 +779,7 @@ function Configuracion() {
         }
       >
         <p className="text-xs text-muted-foreground">
-          Las obras de ejemplo viven solo en este dispositivo y no se suben a Supabase para no
+          Las obras de ejemplo viven solo en este dispositivo y no se suben a la nube para no
           ensuciar la caja real.
         </p>
       </Panel>

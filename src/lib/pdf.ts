@@ -187,6 +187,10 @@ export async function pdfComputo({ obra, results, pedido, labor, tot, secciones,
   y += 3;
 
   const tabla = (titulo: string, head: string[], body: string[][]) => {
+    if (y > 246) {
+      doc.addPage();
+      y = MARGEN;
+    }
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10);
     doc.text(txt(titulo.toUpperCase()), MARGEN, y);
@@ -210,7 +214,7 @@ export async function pdfComputo({ obra, results, pedido, labor, tot, secciones,
         head.length === 2
           ? { 1: { cellWidth: 40, halign: "right" } }
           : { 1: { cellWidth: 38, halign: "right" }, 2: { cellWidth: 45 }, 3: { cellWidth: 32, halign: "right" } },
-      margin: { left: MARGEN, right: MARGEN },
+      margin: { left: MARGEN, right: MARGEN, bottom: 22 },
     });
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 7;
   };

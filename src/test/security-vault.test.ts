@@ -65,7 +65,7 @@ describe("aislamiento de datos locales por usuario", () => {
 });
 
 describe("registro automático de errores y WhatsApp", () => {
-  it("registra errores y arma el enlace a +54 9 2664 404901", () => {
+  it("registra errores y arma el enlace a +54 9 2664 484918", () => {
     clearErrorLog();
     logAppError("nube", new Error("Falló la subida de foto"));
     expect(getErrorLog()).toHaveLength(1);
@@ -75,7 +75,7 @@ describe("registro automático de errores y WhatsApp", () => {
       notaUsuario: "Probando carga de obra",
     });
 
-    expect(url.startsWith("https://wa.me/5492664404901?text=")).toBe(true);
+    expect(url.startsWith("https://wa.me/5492664484918?text=")).toBe(true);
     const decoded = decodeURIComponent(url.split("?text=")[1] ?? "");
     expect(decoded).toContain("aruiz.estudioarl@gmail.com");
     expect(decoded).toContain("Falló la subida de foto");

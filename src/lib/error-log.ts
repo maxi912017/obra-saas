@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-export const SOPORTE_WHATSAPP_NUMERO = "5492664404901";
+export const SOPORTE_WHATSAPP_NUMERO = "5492664484918";
 const LOG_STORAGE_KEY = "arconstructora:error_log:v1";
 const MAX_ENTRIES = 50;
 

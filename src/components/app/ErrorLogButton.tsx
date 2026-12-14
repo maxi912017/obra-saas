@@ -73,7 +73,7 @@ export function ErrorLogButton({ compact = false }: { compact?: boolean }) {
           <DialogTitle>Registro automático de errores</DialogTitle>
           <DialogDescription>
             Si la app falla al guardar, subir fotos o sincronizar, podés enviar este detalle por
-            WhatsApp al +54 9 2664 404901.
+            WhatsApp al +54 9 2664 484918.
           </DialogDescription>
         </DialogHeader>
 
