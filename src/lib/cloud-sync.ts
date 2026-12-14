@@ -1093,11 +1093,8 @@ export async function signInWithGoogleCloud() {
     provider: "google",
     options: {
       ...(typeof window !== "undefined" ? { redirectTo: window.location.origin } : {}),
-      scopes:
-        "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/contacts.readonly",
       queryParams: {
-        access_type: "offline",
-        prompt: "consent select_account",
+        prompt: "select_account",
       },
     },
   });
