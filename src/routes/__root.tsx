@@ -9,11 +9,11 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { Bell, X } from "lucide-react";
+import { Bell, LayoutGrid, X } from "lucide-react";
 
 import appCss from "../styles.css?url";
 import { hydrateStore, useAppState } from "../lib/obras-store";
-import { initCloudAuth } from "../lib/cloud-sync";
+import { initCloudAuth, PORTAL_URL } from "../lib/cloud-sync";
 import { initErrorLog, logAppError } from "../lib/error-log";
 import {
   dispararNotificacionesDelDia,
@@ -176,6 +176,16 @@ function RootComponent() {
                   Obra<span className="font-sans text-xs font-bold uppercase tracking-[0.2em] text-muted-foreground">Pro</span>
                 </span>
                 <div className="ml-auto flex items-center gap-1.5">
+                  <Button asChild variant="ghost" size="sm" className="hidden h-8 gap-1.5 px-2 text-xs sm:inline-flex">
+                    <a
+                      href={`${PORTAL_URL.replace(/\/$/, "")}/mis-apps`}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Ir a Mis Apps y Suscripciones"
+                    >
+                      <LayoutGrid className="h-3.5 w-3.5" /> Mis Apps
+                    </a>
+                  </Button>
                   <LicenseBadge />
                   <PrivacyToggle />
                   <ThemeToggle />

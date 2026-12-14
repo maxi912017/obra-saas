@@ -48,6 +48,7 @@ import {
   type ArchivoNube,
 } from "@/lib/cloud-sync";
 import { CloudStatusBar, portalRenewUrl } from "@/components/app/AuthGate";
+import { formatArsPrice, useLiveAppPricing } from "@/lib/live-pricing";
 import { ErrorLogButton } from "@/components/app/ErrorLogButton";
 import { downloadBlob, fmtMoney } from "@/lib/format";
 
@@ -67,6 +68,7 @@ export const Route = createFileRoute("/configuracion")({
 function Configuracion() {
   const { obras, settings, empleados, contactos, ordenesCompra } = useAppState();
   const cloud = useCloudStatus();
+  const livePricing = useLiveAppPricing();
   const archivo = useRef<HTMLInputElement>(null);
   const pdfArchivo = useRef<HTMLInputElement>(null);
   const [demo, setDemo] = useState(hayDemo(obras));
@@ -230,8 +232,17 @@ function Configuracion() {
             </div>
             <div className="rounded-lg border bg-muted/40 p-3 text-xs">
               <p className="text-muted-foreground">Planes disponibles</p>
-              <p className="mt-1 text-sm font-bold">$25.000 / 30 días</p>
-              <p className="text-[11px] text-muted-foreground">Trimestral: $65.000 / 90 días</p>
+              {livePricing.plans[0] && (
+                <p className="mt-1 text-sm font-bold">
+                  {formatArsPrice(livePricing.plans[0].priceArs)} / {livePricing.plans[0].days} días
+                </p>
+              )}
+              {livePricing.plans[1] && (
+                <p className="text-[11px] text-muted-foreground">
+                  {livePricing.plans[1].label}: {formatArsPrice(livePricing.plans[1].priceArs)} /{" "}
+                  {livePricing.plans[1].days} días
+                </p>
+              )}
             </div>
           </div>
         </Panel>

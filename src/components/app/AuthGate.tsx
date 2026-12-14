@@ -35,6 +35,7 @@ import {
   useCloudStatus,
 } from "@/lib/cloud-sync";
 import { cn } from "@/lib/utils";
+import { formatArsPrice, useLiveAppPricing } from "@/lib/live-pricing";
 import { ErrorLogButton } from "./ErrorLogButton";
 
 function GoogleIcon() {
@@ -483,6 +484,7 @@ export function LicenseBadge() {
 
 export function TrialBanner() {
   const cloud = useCloudStatus();
+  const pricing = useLiveAppPricing();
   const lic = cloud.license;
   if (!cloud.configured || !cloud.session || !lic) return null;
   if (lic.planType === "pago_unico" && lic.expiresAt === null) return null;
@@ -490,6 +492,9 @@ export function TrialBanner() {
   const days = lic.daysLeft ?? 0;
   const esTrial = lic.planType === "trial";
   if (!esTrial && days > 5) return null;
+
+  const p0 = pricing.plans[0];
+  const p1 = pricing.plans[1];
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-950 dark:text-amber-100 print:hidden">
@@ -500,14 +505,22 @@ export function TrialBanner() {
             ? `Estás en tu demo gratuita: te ${days === 1 ? "queda 1 día" : `quedan ${days} días`}.`
             : `Tu suscripción vence en ${days} ${days === 1 ? "día" : "días"}.`}
         </span>
-        <span className="text-amber-900/80 dark:text-amber-200/80">
-          Plan Mensual <b>$25.000</b> (30 días) · Trimestral <b>$65.000</b> (90 días)
-        </span>
+        {p0 && (
+          <span className="text-amber-900/80 dark:text-amber-200/80">
+            {p0.label} <b>{formatArsPrice(p0.priceArs)}</b> ({p0.days} días)
+            {p1 ? (
+              <>
+                {" "}
+                · {p1.label} <b>{formatArsPrice(p1.priceArs)}</b> ({p1.days} días)
+              </>
+            ) : null}
+          </span>
+        )}
       </div>
       <div className="flex items-center gap-1.5">
         <Button asChild size="sm" className="h-7 px-3 text-xs">
           <a href={portalRenewUrl} target="_blank" rel="noreferrer">
-            <ExternalLink className="h-3.5 w-3.5" /> Suscribirme con Mercado Pago
+            <ExternalLink className="h-3.5 w-3.5" /> Pagar con Mercado Pago
           </a>
         </Button>
       </div>
