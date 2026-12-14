@@ -1,0 +1,594 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import {
+  Calculator,
+  CloudUpload,
+  Download,
+  ExternalLink,
+  FileText,
+  Lock,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Metric, ModuloHeader, Panel, Vacio } from "@/components/app/Modulo";
+import { snapshot, restoreSnapshot, useAppState } from "@/lib/obras-store";
+import { getEmpresaProfile, saveEmpresaProfile, useEmpresaProfile } from "@/lib/empresa-profile";
+import { cargarDemo, hayDemo, quitarDemo } from "@/lib/demo";
+import {
+  CATEGORIAS_UOCRA,
+  COEFICIENTE_CARGAS_SOCIALES,
+  EDICION_REFERENCIAS,
+  JORNADA_HORAS,
+  PRECIOS_REFERENCIA,
+} from "@/lib/referencias";
+import {
+  abrirArchivoNube,
+  canEditCloud,
+  descargarArchivoNube,
+  eliminarArchivoNube,
+  getGoogleProviderToken,
+  listarArchivosNube,
+  lockVault,
+  restaurarBackupNube,
+  signInWithGoogleCloud,
+  subirBackupNube,
+  subirPdfNube,
+  syncFromCloud,
+  useCloudStatus,
+  type ArchivoNube,
+} from "@/lib/cloud-sync";
+import { CloudStatusBar } from "@/components/app/AuthGate";
+import { ErrorLogButton } from "@/components/app/ErrorLogButton";
+import { downloadBlob, fmtMoney } from "@/lib/format";
+
+export const Route = createFileRoute("/configuracion")({
+  head: () => ({
+    meta: [
+      { title: "Configuración — AR Constructora" },
+      {
+        name: "description",
+        content: "Copias de seguridad en Supabase Storage, PDFs en la nube, equipo y referencias.",
+      },
+    ],
+  }),
+  component: Configuracion,
+});
+
+function Configuracion() {
+  const { obras, settings, empleados, contactos, ordenesCompra } = useAppState();
+  const cloud = useCloudStatus();
+  const archivo = useRef<HTMLInputElement>(null);
+  const pdfArchivo = useRef<HTMLInputElement>(null);
+  const [demo, setDemo] = useState(hayDemo(obras));
+  const [backups, setBackups] = useState<ArchivoNube[]>([]);
+  const [pdfs, setPdfs] = useState<ArchivoNube[]>([]);
+  const [subiendoBackup, setSubiendoBackup] = useState(false);
+  const [subiendoPdf, setSubiendoPdf] = useState(false);
+  const empresaSaved = useEmpresaProfile();
+  const [empresaForm, setEmpresaForm] = useState(() => getEmpresaProfile());
+  useEffect(() => {
+    setEmpresaForm(empresaSaved);
+  }, [empresaSaved]);
+
+  const cargarNube = async () => {
+    if (!cloud.configured || !cloud.session || cloud.vaultStatus !== "unlocked") return;
+    try {
+      const [bks, docs] = await Promise.all([
+        listarArchivosNube("backups"),
+        listarArchivosNube("pdfs"),
+      ]);
+      setBackups(bks);
+      setPdfs(docs);
+    } catch {
+      /* silencioso si la sesión está cambiando */
+    }
+  };
+
+  useEffect(() => {
+    void cargarNube();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloud.session?.user?.id, cloud.vaultStatus]);
+
+  const exportar = () => {
+    const data = JSON.stringify({ app: "ARConstructora", ...snapshot() }, null, 2);
+    downloadBlob(new Blob([data], { type: "application/json" }), `respaldo-ar-${Date.now()}.json`);
+    toast.success("Respaldo descargado.");
+  };
+
+  const importar = (file: File) => {
+    const lector = new FileReader();
+    lector.onload = () => {
+      try {
+        restoreSnapshot(String(lector.result));
+        toast.success("Respaldo restaurado y sincronizado con la nube.");
+      } catch {
+        toast.error("El archivo no es un respaldo de la app.");
+      }
+    };
+    lector.readAsText(file);
+  };
+
+  const guardarBackupNube = async () => {
+    setSubiendoBackup(true);
+    try {
+      await subirBackupNube();
+      toast.success("Copia de seguridad guardada en Supabase Storage.");
+      await cargarNube();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo subir la copia.");
+    } finally {
+      setSubiendoBackup(false);
+    }
+  };
+
+  const preciosConValor = Object.values(settings.precios).filter((p) => p && p > 0).length;
+
+  return (
+    <div className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6">
+      <ModuloHeader kicker="Sistema" title="Configuración">
+        <div className="flex flex-wrap items-center gap-2">
+          <ErrorLogButton />
+          <CloudStatusBar />
+          <Button asChild variant="outline" size="sm">
+            <Link to="/calculadora">
+              <Calculator className="h-4 w-4" /> Precios y parámetros
+            </Link>
+          </Button>
+        </div>
+      </ModuloHeader>
+
+      <Panel
+        title="Datos de mi empresa (encabezado de PDFs y reportes)"
+        desc="Personalizá el nombre, matrícula y contacto que salen en los cómputos y presupuestos PDF."
+        actions={
+          <Button
+            size="sm"
+            onClick={() => {
+              saveEmpresaProfile(empresaForm);
+              toast.success("Datos de la empresa guardados.");
+            }}
+          >
+            Guardar datos
+          </Button>
+        }
+      >
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-1.5">
+            <Label htmlFor="emp-nombre">Nombre de la empresa</Label>
+            <Input id="emp-nombre" value={empresaForm.nombreEmpresa} onChange={(e) => setEmpresaForm((p) => ({ ...p, nombreEmpresa: e.target.value }))} placeholder="Ej. Constructora Sur" />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="emp-titular">Responsable / Titular</Label>
+            <Input id="emp-titular" value={empresaForm.titular} onChange={(e) => setEmpresaForm((p) => ({ ...p, titular: e.target.value }))} placeholder="Ej. Arq. / M.M.O. ..." />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="emp-mat">Matrícula / CUIT</Label>
+            <Input id="emp-mat" value={empresaForm.matricula} onChange={(e) => setEmpresaForm((p) => ({ ...p, matricula: e.target.value }))} placeholder="Ej. Mat. 1234" />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="emp-dir">Dirección / Ciudad</Label>
+            <Input id="emp-dir" value={empresaForm.direccion} onChange={(e) => setEmpresaForm((p) => ({ ...p, direccion: e.target.value }))} placeholder="Calle, ciudad, provincia" />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="emp-tel">Teléfono / WhatsApp</Label>
+            <Input id="emp-tel" value={empresaForm.telefono} onChange={(e) => setEmpresaForm((p) => ({ ...p, telefono: e.target.value }))} placeholder="+54 9 ..." />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="emp-mail">Email comercial</Label>
+            <Input id="emp-mail" value={empresaForm.email} onChange={(e) => setEmpresaForm((p) => ({ ...p, email: e.target.value }))} placeholder="contacto@empresa.com" />
+          </div>
+        </div>
+      </Panel>
+
+      {cloud.configured && cloud.session && (
+        <Panel
+          title="Integraciones Google (Calendar y Contactos)"
+          desc="Permisos para agendar vencimientos en Google Calendar e importar contactos."
+          actions={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void signInWithGoogleCloud()}
+            >
+              <RefreshCw className="h-4 w-4" />{" "}
+              {getGoogleProviderToken() ? "Renovar permisos Google" : "Conectar permisos Google"}
+            </Button>
+          }
+        >
+          <p className="text-xs text-muted-foreground">
+            {getGoogleProviderToken()
+              ? "Token de Google activo en esta sesión (Calendar y Contactos disponibles)."
+              : "Sin token OAuth activo en esta sesión: podés reconectar Google o usar el enlace web de Calendar."}
+          </p>
+        </Panel>
+      )}
+
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Metric label="Obras guardadas" value={String(obras.length)} accent />
+        <Metric
+          label="Personal / Contactos"
+          value={`${empleados.length} / ${contactos.length}`}
+          hint={`${ordenesCompra.length} compras`}
+        />
+        <Metric label="Materiales con precio" value={String(preciosConValor)} />
+        <Metric
+          label="Valor hora oficial"
+          value={settings.valorHoraOficial > 0 ? fmtMoney(settings.valorHoraOficial) : "—"}
+          hint={`${JORNADA_HORAS} h de jornada`}
+        />
+      </section>
+
+      <Panel
+        title="Datos de mi empresa (encabezado de PDFs y reportes)"
+        desc="Personalizá el nombre, matrícula y contacto que salen en los cómputos y presupuestos PDF."
+        actions={
+          <Button
+            size="sm"
+            onClick={() => {
+              saveEmpresaProfile(empresaForm);
+              toast.success("Datos de la empresa guardados.");
+            }}
+          >
+            Guardar datos
+          </Button>
+        }
+      >
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-1.5">
+            <Label htmlFor="emp-nombre">Nombre de la empresa</Label>
+            <Input id="emp-nombre" value={empresaForm.nombreEmpresa} onChange={(e) => setEmpresaForm((p) => ({ ...p, nombreEmpresa: e.target.value }))} placeholder="Ej. Constructora Sur" />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="emp-titular">Responsable / Titular</Label>
+            <Input id="emp-titular" value={empresaForm.titular} onChange={(e) => setEmpresaForm((p) => ({ ...p, titular: e.target.value }))} placeholder="Ej. Arq. / M.M.O. ..." />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="emp-mat">Matrícula / CUIT</Label>
+            <Input id="emp-mat" value={empresaForm.matricula} onChange={(e) => setEmpresaForm((p) => ({ ...p, matricula: e.target.value }))} placeholder="Ej. Mat. 1234" />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="emp-dir">Dirección / Ciudad</Label>
+            <Input id="emp-dir" value={empresaForm.direccion} onChange={(e) => setEmpresaForm((p) => ({ ...p, direccion: e.target.value }))} placeholder="Calle, ciudad, provincia" />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="emp-tel">Teléfono / WhatsApp</Label>
+            <Input id="emp-tel" value={empresaForm.telefono} onChange={(e) => setEmpresaForm((p) => ({ ...p, telefono: e.target.value }))} placeholder="+54 9 ..." />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="emp-mail">Email comercial</Label>
+            <Input id="emp-mail" value={empresaForm.email} onChange={(e) => setEmpresaForm((p) => ({ ...p, email: e.target.value }))} placeholder="contacto@empresa.com" />
+          </div>
+        </div>
+      </Panel>
+
+      {cloud.configured && cloud.session && (
+        <>
+          <Panel
+            title="Copias de seguridad en la nube (Storage · backups)"
+            desc="Guardá una foto completa de obras, empleados, pagos, contactos, compras y parámetros en Supabase Storage."
+            actions={
+              canEditCloud(cloud.profile) ? (
+                <Button size="sm" onClick={guardarBackupNube} disabled={subiendoBackup}>
+                  <CloudUpload className="h-4 w-4" />{" "}
+                  {subiendoBackup ? "Subiendo…" : "Guardar copia en la nube"}
+                </Button>
+              ) : undefined
+            }
+          >
+            {backups.length === 0 ? (
+              <Vacio>
+                Todavía no hay copias de seguridad guardadas en Supabase Storage. Creá la primera
+                con el botón de arriba.
+              </Vacio>
+            ) : (
+              <ul className="divide-y">
+                {backups.map((b) => (
+                  <li key={b.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold">{b.nombre}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {new Date(b.createdAt).toLocaleString("es-AR", {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}{" "}
+                        · {Math.max(1, Math.round(b.sizeBytes / 1024))} KB
+                      </p>
+                    </div>
+                    {canEditCloud(cloud.profile) && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 text-xs"
+                        onClick={async () => {
+                          if (!confirm(`¿Restaurar toda la app desde ${b.nombre}?`)) return;
+                          try {
+                            await restaurarBackupNube(b);
+                            toast.success("Copia restaurada y sincronizada.");
+                          } catch (e) {
+                            toast.error(e instanceof Error ? e.message : "Error al restaurar.");
+                          }
+                        }}
+                      >
+                        Restaurar
+                      </Button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8"
+                      title="Descargar JSON"
+                      onClick={() => void descargarArchivoNube(b)}
+                    >
+                      <Download className="h-4 w-4" />
+                    </Button>
+                    {canEditCloud(cloud.profile) && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-destructive"
+                        title="Eliminar"
+                        onClick={async () => {
+                          try {
+                            await eliminarArchivoNube(b);
+                            toast.success("Copia eliminada.");
+                            await cargarNube();
+                          } catch (e) {
+                            toast.error(e instanceof Error ? e.message : "No se pudo eliminar.");
+                          }
+                        }}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+
+          <Panel
+            title="Archivo de PDFs en la nube (Storage · pdfs)"
+            desc="Presupuestos exportados y documentos PDF subidos desde la calculadora o desde cada obra."
+            actions={
+              canEditCloud(cloud.profile) ? (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={subiendoPdf}
+                    onClick={() => pdfArchivo.current?.click()}
+                  >
+                    <CloudUpload className="h-4 w-4" /> {subiendoPdf ? "Subiendo…" : "Subir PDF"}
+                  </Button>
+                  <input
+                    ref={pdfArchivo}
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!f) return;
+                      setSubiendoPdf(true);
+                      try {
+                        await subirPdfNube({ blob: f, nombreArchivo: f.name });
+                        toast.success("PDF guardado en Storage.");
+                        await cargarNube();
+                      } catch (err) {
+                        toast.error(err instanceof Error ? err.message : "No se pudo subir el PDF.");
+                      } finally {
+                        setSubiendoPdf(false);
+                      }
+                    }}
+                  />
+                </>
+              ) : undefined
+            }
+          >
+            {pdfs.length === 0 ? (
+              <Vacio>No hay PDFs archivados en la nube todavía.</Vacio>
+            ) : (
+              <ul className="divide-y">
+                {pdfs.map((doc) => {
+                  const obraDoc = obras.find((o) => o.id === doc.obraId);
+                  return (
+                    <li key={doc.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
+                      <FileText className="h-4 w-4 shrink-0 text-primary" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold">{doc.nombre}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {obraDoc ? `${obraDoc.nombre} · ` : ""}
+                          {new Date(doc.createdAt).toLocaleString("es-AR", {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          })}{" "}
+                          · {Math.max(1, Math.round(doc.sizeBytes / 1024))} KB
+                        </p>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        title="Abrir PDF"
+                        onClick={() => void abrirArchivoNube(doc)}
+                      >
+                        <ExternalLink className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        title="Descargar"
+                        onClick={() => void descargarArchivoNube(doc)}
+                      >
+                        <Download className="h-4 w-4" />
+                      </Button>
+                      {canEditCloud(cloud.profile) && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive"
+                          title="Eliminar"
+                          onClick={async () => {
+                            try {
+                              await eliminarArchivoNube(doc);
+                              toast.success("PDF eliminado.");
+                              await cargarNube();
+                            } catch (e) {
+                              toast.error(e instanceof Error ? e.message : "No se pudo eliminar.");
+                            }
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Panel>
+
+          <Panel
+            title="Bóveda cifrada y cuenta privada"
+            desc="Cada usuario autorizado tiene su propia base de datos aislada y cifrada de extremo a extremo (AES-256-GCM)."
+            actions={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  lockVault();
+                  toast.success("Bóveda bloqueada.");
+                }}
+              >
+                <Lock className="h-4 w-4" /> Bloquear bóveda
+              </Button>
+            }
+          >
+            <ul className="space-y-1 text-sm">
+              <li className="flex flex-wrap justify-between gap-2 border-b py-2">
+                <span className="text-muted-foreground">Cuenta conectada</span>
+                <span className="font-semibold">{cloud.profile?.email}</span>
+              </li>
+              <li className="flex flex-wrap justify-between gap-2 border-b py-2">
+                <span className="text-muted-foreground">Rol</span>
+                <span className="font-medium">
+                  {cloud.profile?.rol === "admin" ? "Administrador" : "Cuenta independiente (datos aislados)"}
+                </span>
+              </li>
+              <li className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span className="text-muted-foreground">Estado del cifrado</span>
+                <span className="inline-flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
+                  <ShieldCheck className="h-4 w-4" /> Activo (AES-256-GCM)
+                </span>
+              </li>
+            </ul>
+          </Panel>
+        </>
+      )}
+
+      <Panel
+        title="Respaldo local en archivo (.json)"
+        desc="Descargá o restaurá un archivo JSON completo desde tu equipo."
+        actions={
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" className="h-11 md:h-9" onClick={exportar}>
+              <Download className="h-4 w-4" /> Descargar
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-11 md:h-9"
+              onClick={() => archivo.current?.click()}
+            >
+              <Upload className="h-4 w-4" /> Restaurar
+            </Button>
+            <input
+              ref={archivo}
+              type="file"
+              accept="application/json"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) importar(f);
+                e.target.value = "";
+              }}
+            />
+          </div>
+        }
+      >
+        <p className="text-xs text-muted-foreground">
+          {cloud.configured
+            ? "La app guarda automáticamente en Supabase y mantiene caché local en este navegador para seguir funcionando rápido."
+            : "Los datos viven en este navegador (localStorage)."}
+        </p>
+      </Panel>
+
+      <Panel
+        title="Obras de ejemplo"
+        desc="Tres obras cargadas con cómputo, caja y vencimientos, para ver las pantallas pobladas sin tocar tus datos en la nube."
+        actions={
+          <div className="flex gap-2">
+            <Button
+              variant={demo ? "outline" : "default"}
+              size="sm"
+              className="h-11 md:h-9"
+              onClick={() => {
+                cargarDemo();
+                setDemo(true);
+                toast.success("Obras de ejemplo cargadas localmente.");
+              }}
+            >
+              <Sparkles className="h-4 w-4" /> Cargar ejemplo
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-11 md:h-9"
+              onClick={() => {
+                quitarDemo();
+                setDemo(false);
+                toast.success("Ejemplos quitados.");
+              }}
+            >
+              <RotateCcw className="h-4 w-4" /> Quitar ejemplo
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-xs text-muted-foreground">
+          Las obras de ejemplo viven solo en este dispositivo y no se suben a Supabase para no
+          ensuciar la caja real.
+        </p>
+      </Panel>
+
+      <Panel
+        title="Referencias de costos"
+        desc={`Edición ${EDICION_REFERENCIAS} del bundle ar de CERP, con licencia de atribución.`}
+      >
+        <ul className="space-y-1 text-sm">
+          <li className="flex flex-wrap justify-between gap-2 border-b py-2">
+            <span className="text-muted-foreground">Materiales con precio de referencia</span>
+            <span className="tabular">{PRECIOS_REFERENCIA.length} de 39</span>
+          </li>
+          <li className="flex flex-wrap justify-between gap-2 border-b py-2">
+            <span className="text-muted-foreground">Categorías UOCRA cargadas</span>
+            <span className="tabular">{CATEGORIAS_UOCRA.map((c) => c.nombre).join(", ")}</span>
+          </li>
+          <li className="flex flex-wrap justify-between gap-2 py-2">
+            <span className="text-muted-foreground">Coeficiente cargas sociales</span>
+            <span className="tabular">{COEFICIENTE_CARGAS_SOCIALES} × jornal (CAMARCO)</span>
+          </li>
+        </ul>
+      </Panel>
+    </div>
+  );
+}

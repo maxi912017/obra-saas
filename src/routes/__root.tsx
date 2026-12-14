@@ -1,0 +1,226 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  Outlet,
+  Link,
+  createRootRouteWithContext,
+  useRouter,
+  HeadContent,
+  Scripts,
+  type ErrorComponentProps,
+} from "@tanstack/react-router";
+import { useEffect, useState, type ReactNode } from "react";
+import { Bell, X } from "lucide-react";
+
+import appCss from "../styles.css?url";
+import { hydrateStore, useAppState } from "../lib/obras-store";
+import { initCloudAuth } from "../lib/cloud-sync";
+import { initErrorLog, logAppError } from "../lib/error-log";
+import {
+  dispararNotificacionesDelDia,
+  getNotificationPermission,
+  initAutoNotifications,
+  requestNotificationPermission,
+} from "../lib/notifications";
+import { isSupabaseConfigured } from "../lib/supabase";
+import { AuthGate, LicenseBadge } from "@/components/app/AuthGate";
+import { PrivacyToggle } from "@/components/app/PrivacyToggle";
+import { Button } from "@/components/ui/button";
+import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { AppSidebar } from "@/components/app/AppSidebar";
+import { ThemeToggle } from "@/components/app/ThemeToggle";
+import { Toaster } from "@/components/ui/sonner";
+
+function NotFoundComponent() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+      <div className="max-w-md text-center">
+        <h1 className="text-7xl font-bold text-foreground">404</h1>
+        <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          The page you're looking for doesn't exist or has been moved.
+        </p>
+        <div className="mt-6">
+          <Link
+            to="/"
+            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            Go home
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ErrorComponent({ error, reset }: ErrorComponentProps) {
+  console.error(error);
+  logAppError("render", error);
+  const router = useRouter();
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+      <div className="max-w-md text-center">
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">
+          This page didn't load
+        </h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Something went wrong on our end. You can try refreshing or head back home.
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-2">
+          <button
+            onClick={() => {
+              router.invalidate();
+              reset();
+            }}
+            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            Try again
+          </button>
+          <a
+            href="/"
+            className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+          >
+            Go home
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  head: () => ({
+    // Replace these placeholders with the app's name and description when first building the app.
+    // Each content route, / included, must still set its own head(). Never add og:image or
+    // twitter:image here: every page without its own would inherit the root's preview image.
+    meta: [
+      { charSet: "utf-8" },
+      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { title: "ObraPro — Gestión de obras y cómputo de materiales" },
+      { name: "description", content: "Plataforma multiusuario de gestión de obras, cómputo métrico y presupuestos." },
+      { name: "author", content: "ObraPro" },
+      { name: "theme-color", content: "#141414" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "ObraPro" },
+      { property: "og:title", content: "ObraPro" },
+      { property: "og:description", content: "Plataforma multiusuario de gestión de obras, cómputo métrico y presupuestos." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+    links: [
+      {
+        rel: "stylesheet",
+        href: appCss,
+      },
+      { rel: "icon", href: "/favicon.png", type: "image/png" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap",
+      },
+    ],
+  }),
+  shellComponent: RootShell,
+  component: RootComponent,
+  notFoundComponent: NotFoundComponent,
+  errorComponent: ErrorComponent,
+});
+
+function RootShell({ children }: { children: ReactNode }) {
+  return (
+    <html lang="es">
+      <head>
+        <HeadContent />
+      </head>
+      <body>
+        {children}
+        <Scripts />
+      </body>
+    </html>
+  );
+}
+
+function RootComponent() {
+  const { queryClient } = Route.useRouteContext();
+  const { obras } = useAppState();
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission | "unsupported">("granted");
+  const [bannerCerrado, setBannerCerrado] = useState(false);
+
+  useEffect(() => {
+    initErrorLog();
+    void initAutoNotifications().then((perm) => setNotifPerm(perm));
+    if (!isSupabaseConfigured) {
+      hydrateStore();
+    }
+    initCloudAuth();
+  }, []);
+
+  useEffect(() => {
+    dispararNotificacionesDelDia(obras);
+  }, [obras]);
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthGate>
+        <SidebarProvider>
+          <div className="flex min-h-screen w-full">
+            <AppSidebar />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur print:hidden">
+                <SidebarTrigger />
+                <div className="h-5 w-px bg-border" />
+                <span className="truncate font-display text-base font-bold tracking-wide">
+                  Obra<span className="font-sans text-xs font-bold uppercase tracking-[0.2em] text-muted-foreground">Pro</span>
+                </span>
+                <div className="ml-auto flex items-center gap-1.5">
+                  <LicenseBadge />
+                  <PrivacyToggle />
+                  <ThemeToggle />
+                </div>
+              </header>
+              {notifPerm === "default" && !bannerCerrado && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-accent/60 px-4 py-2 text-xs print:hidden">
+                  <span className="flex items-center gap-2 font-medium">
+                    <Bell className="h-3.5 w-3.5 text-primary" /> Activá las notificaciones para
+                    recibir alertas de citas, vencimientos y pagos en este dispositivo.
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-7 px-2.5 text-xs"
+                      onClick={async () => {
+                        await requestNotificationPermission();
+                        setNotifPerm(getNotificationPermission());
+                      }}
+                    >
+                      Permitir notificaciones
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      aria-label="Cerrar aviso"
+                      onClick={() => setBannerCerrado(true)}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              )}
+              <main className="flex-1">
+                {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+                <Outlet />
+              </main>
+            </div>
+          </div>
+        </SidebarProvider>
+      </AuthGate>
+      <Toaster richColors position="top-center" />
+    </QueryClientProvider>
+  );
+}

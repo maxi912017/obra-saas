@@ -1,0 +1,547 @@
+import { useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import {
+  CalendarClock,
+  Cloud,
+  CloudAlert,
+  CloudCheck,
+  ExternalLink,
+  KeyRound,
+  Loader2,
+  Lock,
+  LogOut,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  APP_SLUG,
+  isAllowedProfile,
+  lockVault,
+  PORTAL_URL,
+  refreshProfile,
+  resetPasswordCloud,
+  setupVaultPassphrase,
+  signInWithEmailCloud,
+  signInWithGoogleCloud,
+  signOutCloud,
+  signUpWithEmailCloud,
+  syncFromCloud,
+  unlockVaultPassphrase,
+  useCloudStatus,
+} from "@/lib/cloud-sync";
+import { cn } from "@/lib/utils";
+import { ErrorLogButton } from "./ErrorLogButton";
+
+function GoogleIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#EA4335"
+        d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.8 9.1-9.2 0-.6-.1-1.1-.2-1.6H12z"
+      />
+      <path
+        fill="#34A853"
+        d="M3.6 7.5l3.2 2.3C7.7 7.7 9.7 6.3 12 6.3c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.5 14.6 2.5 12 2.5c-3.7 0-6.9 2.1-8.4 5z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M12 21.5c2.6 0 4.8-.9 6.4-2.3l-3-2.5c-.8.6-1.9 1-3.4 1-2.6 0-4.8-1.7-5.6-4.1l-3.2 2.5c1.5 3.1 4.9 5.4 8.8 5.4z"
+      />
+      <path
+        fill="#4285F4"
+        d="M21.1 12.3c0-.6-.1-1.1-.2-1.6H12v3.9h5.4c-.3 1.3-1 2.4-2.1 3.1l3 2.5c1.8-1.6 2.8-4.1 2.8-7.9z"
+      />
+    </svg>
+  );
+}
+
+const portalRenewUrl = `${PORTAL_URL.replace(/\/$/, "")}/mis-apps?app=${encodeURIComponent(APP_SLUG)}&renew=1`;
+
+export function AuthGate({ children }: { children: ReactNode }) {
+  const cloud = useCloudStatus();
+  const [enviando, setEnviando] = useState(false);
+  const [modoAuth, setModoAuth] = useState<"login" | "registro">("login");
+  const [nombre, setNombre] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [clave, setClave] = useState("");
+  const [confirmarClave, setConfirmarClave] = useState("");
+  const [recordar, setRecordar] = useState(true);
+
+  if (!cloud.configured) {
+    return <>{children}</>;
+  }
+
+  if (cloud.loadingAuth) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-background p-6">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground font-display text-lg font-bold">
+            OP
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" /> Conectando con la nube…
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!cloud.session) {
+    const ingresarConGoogle = async () => {
+      setEnviando(true);
+      try {
+        await signInWithGoogleCloud();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "No se pudo iniciar sesión con Google.");
+        setEnviando(false);
+      }
+    };
+
+    const onEmailSubmit = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!email.trim() || password.length < 6) {
+        toast.error("Ingresá un correo válido y contraseña de al menos 6 caracteres.");
+        return;
+      }
+      setEnviando(true);
+      try {
+        if (modoAuth === "registro") {
+          const data = await signUpWithEmailCloud(email, password, nombre || email.split("@")[0] || "Usuario");
+          if (!data.session) {
+            toast.success("Cuenta creada. Revisá tu correo para confirmar el acceso y entrar con 7 días de prueba.");
+          } else {
+            toast.success("Cuenta creada con 7 días de prueba gratis.");
+          }
+        } else {
+          await signInWithEmailCloud(email, password);
+        }
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "No se pudo iniciar sesión.");
+      } finally {
+        setEnviando(false);
+      }
+    };
+
+    const onOlvido = async () => {
+      if (!email.trim()) {
+        toast.error("Escribí tu correo arriba para enviarte el enlace de recuperación.");
+        return;
+      }
+      setEnviando(true);
+      try {
+        await resetPasswordCloud(email);
+        toast.success("Te enviamos un correo para restablecer tu contraseña.");
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "No se pudo enviar el correo de recuperación.");
+      } finally {
+        setEnviando(false);
+      }
+    };
+
+    return (
+      <div className="relative grid min-h-screen place-items-center bg-background p-4">
+        <div className="absolute right-4 top-4">
+          <ErrorLogButton />
+        </div>
+        <div className="w-full max-w-md space-y-5 rounded-2xl border bg-card p-6 shadow-card sm:p-8">
+          <div className="space-y-2 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground font-display text-lg font-bold">
+              OP
+            </div>
+            <h1 className="font-display text-2xl font-bold">ObraPro · Gestión de Obras</h1>
+            <p className="text-xs text-muted-foreground">
+              Creá tu cuenta gratis con 7 días de prueba o ingresá con tu suscripción activa. Tus
+              obras y finanzas quedan cifradas y aisladas por cuenta.
+            </p>
+          </div>
+
+          {cloud.lastError && (
+            <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+              {cloud.lastError}
+            </div>
+          )}
+
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 w-full gap-2.5 text-sm font-semibold"
+            disabled={enviando}
+            onClick={() => void ingresarConGoogle()}
+          >
+            {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <GoogleIcon />}
+            Continuar con Google
+          </Button>
+
+          <div className="relative flex items-center py-1 text-xs text-muted-foreground">
+            <div className="h-px flex-1 bg-border" />
+            <span className="px-3">o con tu correo</span>
+            <div className="h-px flex-1 bg-border" />
+          </div>
+
+          <div className="grid grid-cols-2 rounded-lg border bg-muted/50 p-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setModoAuth("login")}
+              className={cn(
+                "rounded-md py-1.5 font-medium transition-colors",
+                modoAuth === "login" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground",
+              )}
+            >
+              Iniciar sesión
+            </button>
+            <button
+              type="button"
+              onClick={() => setModoAuth("registro")}
+              className={cn(
+                "rounded-md py-1.5 font-medium transition-colors",
+                modoAuth === "registro" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground",
+              )}
+            >
+              Crear cuenta
+            </button>
+          </div>
+
+          <form onSubmit={onEmailSubmit} className="space-y-3">
+            {modoAuth === "registro" && (
+              <div className="grid gap-1.5">
+                <Label htmlFor="auth-nombre">Nombre o empresa</Label>
+                <Input
+                  id="auth-nombre"
+                  value={nombre}
+                  onChange={(e) => setNombre(e.target.value)}
+                  placeholder="Ej. Constructora Sur"
+                  required
+                />
+              </div>
+            )}
+            <div className="grid gap-1.5">
+              <Label htmlFor="auth-email">Correo electrónico</Label>
+              <Input
+                id="auth-email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="tu@correo.com"
+                required
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="auth-pass">Contraseña (mín. 6 caracteres)</Label>
+              <Input
+                id="auth-pass"
+                type="password"
+                autoComplete={modoAuth === "registro" ? "new-password" : "current-password"}
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            </div>
+            <Button type="submit" className="h-11 w-full" disabled={enviando}>
+              {enviando && <Loader2 className="h-4 w-4 animate-spin" />}
+              {modoAuth === "registro" ? "Crear cuenta y activar 7 días gratis" : "Ingresar"}
+            </Button>
+          </form>
+
+          {modoAuth === "login" && (
+            <div className="text-center">
+              <button
+                type="button"
+                className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                disabled={enviando}
+                onClick={() => void onOlvido()}
+              >
+                ¿Olvidaste tu contraseña?
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAllowedProfile(cloud.profile)) {
+    return (
+      <div className="relative grid min-h-screen place-items-center bg-background p-4">
+        <div className="absolute right-4 top-4">
+          <ErrorLogButton />
+        </div>
+        <div className="w-full max-w-md space-y-4 rounded-2xl border bg-card p-6 text-center shadow-card">
+          <ShieldAlert className="mx-auto h-10 w-10 text-destructive" />
+          <h1 className="font-display text-xl font-bold">Cuenta suspendida</h1>
+          <p className="text-sm text-muted-foreground">
+            La cuenta <b>{cloud.user?.email}</b> se encuentra bloqueada temporalmente. Contactá a
+            soporte o verificá tu perfil.
+          </p>
+          <div className="flex flex-wrap justify-center gap-2 pt-2">
+            <Button variant="outline" onClick={() => void refreshProfile()}>
+              <RefreshCw className="h-4 w-4" /> Reintentar
+            </Button>
+            <Button variant="default" onClick={() => void signOutCloud()}>
+              <LogOut className="h-4 w-4" /> Cambiar cuenta
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!cloud.license?.isActive) {
+    const vencio = Boolean(cloud.license && (cloud.license.status === "expired" || cloud.license.daysLeft === 0));
+    return (
+      <div className="relative grid min-h-screen place-items-center bg-background p-4">
+        <div className="absolute right-4 top-4">
+          <ErrorLogButton />
+        </div>
+        <div className="w-full max-w-md space-y-4 rounded-2xl border bg-card p-6 text-center shadow-card sm:p-8">
+          <CalendarClock className="mx-auto h-10 w-10 text-primary" />
+          <h1 className="font-display text-xl font-bold">
+            {vencio ? "Tu suscripción de 30 días venció" : "Activá tu suscripción mensual"}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Cuenta: <b>{cloud.profile?.email}</b>.{" "}
+            {vencio
+              ? "Tus datos y obras siguen guardados y cifrados en la nube. Renová por 30 días desde el portal para seguir trabajando."
+              : "No encontramos una licencia activa para esta app. Adquirí tu pase de 30 días en el portal para habilitar el acceso."}
+          </p>
+          <div className="flex flex-col gap-2 pt-2">
+            <Button asChild className="h-11 w-full">
+              <a href={portalRenewUrl} target="_blank" rel="noreferrer">
+                <ExternalLink className="h-4 w-4" /> Renovar 30 días en el portal
+              </a>
+            </Button>
+            <Button variant="outline" className="h-10 w-full" onClick={() => void refreshProfile()}>
+              <RefreshCw className="h-4 w-4" /> Ya pagué · Verificar licencia
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => void signOutCloud()}>
+              <LogOut className="h-4 w-4" /> Cerrar sesión
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (cloud.vaultStatus === "needs_setup" || cloud.vaultStatus === "locked") {
+    const esNuevo = cloud.vaultStatus === "needs_setup";
+
+    const onVaultSubmit = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (clave.trim().length < 6) {
+        toast.error("La clave privada debe tener al menos 6 caracteres.");
+        return;
+      }
+      if (esNuevo && clave !== confirmarClave) {
+        toast.error("Las claves no coinciden.");
+        return;
+      }
+      setEnviando(true);
+      try {
+        if (esNuevo) {
+          await setupVaultPassphrase(clave, recordar);
+          toast.success("Bóveda cifrada creada y activada.");
+        } else {
+          await unlockVaultPassphrase(clave, recordar);
+          toast.success("Datos descifrados correctamente.");
+        }
+        setClave("");
+        setConfirmarClave("");
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "No se pudo abrir la bóveda.");
+      } finally {
+        setEnviando(false);
+      }
+    };
+
+    return (
+      <div className="relative grid min-h-screen place-items-center bg-background p-4">
+        <div className="absolute right-4 top-4">
+          <ErrorLogButton />
+        </div>
+        <div className="w-full max-w-md space-y-5 rounded-2xl border bg-card p-6 shadow-card sm:p-8">
+          <div className="space-y-2 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+              {esNuevo ? <ShieldCheck className="h-6 w-6" /> : <KeyRound className="h-6 w-6" />}
+            </div>
+            <h1 className="font-display text-xl font-bold">
+              {esNuevo ? "Creá tu clave privada de cifrado" : "Desbloquear bóveda privada"}
+            </h1>
+            <p className="text-xs text-muted-foreground">
+              Sesión: <b>{cloud.profile?.email}</b>
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {esNuevo
+                ? "Tus obras, pagos, proveedores, fotos, notas y finanzas se cifran en este dispositivo antes de subirse a la nube."
+                : "Ingresá tu clave privada para descifrar tus datos y archivos en este dispositivo."}
+            </p>
+          </div>
+
+          <form onSubmit={onVaultSubmit} className="space-y-4">
+            <div className="grid gap-1.5">
+              <Label htmlFor="vault-pass">Clave privada (mínimo 6 caracteres)</Label>
+              <Input
+                id="vault-pass"
+                type="password"
+                autoComplete={esNuevo ? "new-password" : "current-password"}
+                minLength={6}
+                value={clave}
+                onChange={(e) => setClave(e.target.value)}
+                required
+              />
+            </div>
+
+            {esNuevo && (
+              <div className="grid gap-1.5">
+                <Label htmlFor="vault-pass-confirm">Repetir clave privada</Label>
+                <Input
+                  id="vault-pass-confirm"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={6}
+                  value={confirmarClave}
+                  onChange={(e) => setConfirmarClave(e.target.value)}
+                  required
+                />
+              </div>
+            )}
+
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+              <Checkbox checked={recordar} onCheckedChange={(v) => setRecordar(v === true)} />
+              Recordar clave cifrada en este dispositivo
+            </label>
+
+            <Button type="submit" className="w-full" disabled={enviando}>
+              {enviando && <Loader2 className="h-4 w-4 animate-spin" />}
+              {esNuevo ? "Activar cifrado y entrar" : "Desbloquear y entrar"}
+            </Button>
+          </form>
+
+          <div className="flex justify-center pt-1">
+            <Button variant="ghost" size="sm" onClick={() => void signOutCloud()}>
+              <LogOut className="h-4 w-4" /> Cerrar sesión
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return <>{children}</>;
+}
+
+export function LicenseBadge() {
+  const cloud = useCloudStatus();
+  const lic = cloud.license;
+  if (!cloud.configured || !cloud.session || !lic) return null;
+
+  if (lic.planType === "pago_unico" && lic.expiresAt === null) {
+    return (
+      <span className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+        Acceso vitalicio
+      </span>
+    );
+  }
+
+  const days = lic.daysLeft ?? 0;
+  const alerta = days <= 5;
+  const texto =
+    lic.planType === "trial"
+      ? `Prueba · ${days} ${days === 1 ? "día" : "días"}`
+      : `Suscripción · ${days} ${days === 1 ? "día" : "días"}`;
+
+  return (
+    <div
+      className={cn(
+        "inline-flex h-8 items-center gap-2 rounded-md border px-2.5 text-xs font-medium",
+        alerta
+          ? "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+          : "bg-card text-muted-foreground",
+      )}
+    >
+      <CalendarClock className="h-3.5 w-3.5 shrink-0" />
+      <span className="whitespace-nowrap">{texto}</span>
+      {alerta && (
+        <a
+          href={portalRenewUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="font-semibold underline underline-offset-2 hover:opacity-80"
+        >
+          Renovar
+        </a>
+      )}
+    </div>
+  );
+}
+
+export function CloudStatusBar() {
+  const cloud = useCloudStatus();
+  if (!cloud.configured || !cloud.session) return null;
+
+  const icon =
+    cloud.syncStatus === "syncing" ? (
+      <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+    ) : cloud.syncStatus === "error" ? (
+      <CloudAlert className="h-3.5 w-3.5 text-destructive" />
+    ) : cloud.syncStatus === "synced" ? (
+      <CloudCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+    ) : (
+      <Cloud className="h-3.5 w-3.5 text-muted-foreground" />
+    );
+
+  const label =
+    cloud.syncStatus === "syncing"
+      ? "Cifrando…"
+      : cloud.syncStatus === "error"
+        ? "Error nube"
+        : cloud.syncStatus === "synced"
+          ? "Cifrado al día"
+          : "Conectado";
+
+  return (
+    <div className="flex items-center gap-1">
+      <LicenseBadge />
+      <button
+        type="button"
+        onClick={() => void syncFromCloud()}
+        title={
+          cloud.lastError
+            ? `Error: ${cloud.lastError}. Clic para reintentar.`
+            : "Sincronizar ahora con Supabase (cifrado E2E)"
+        }
+        className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      >
+        {icon}
+        <span className="hidden sm:inline">{label}</span>
+      </button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="h-8 w-8"
+        title="Bloquear bóveda privada"
+        onClick={() => {
+          lockVault();
+          toast.success("Bóveda bloqueada.");
+        }}
+      >
+        <Lock className="h-4 w-4" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="h-8 w-8"
+        title={`Cerrar sesión (${cloud.user?.email ?? ""})`}
+        onClick={() => void signOutCloud()}
+      >
+        <LogOut className="h-4 w-4" />
+      </Button>
+    </div>
+  );
+}
