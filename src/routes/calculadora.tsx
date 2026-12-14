@@ -23,6 +23,7 @@ import { CatalogoModal } from "@/components/app/CatalogoModal";
 import { PlanillaLocalesPanel } from "@/components/app/PlanillaLocalesPanel";
 import { PresupuestoPanel } from "@/components/app/PresupuestoPanel";
 import { MiniCalcDimensional } from "@/components/app/MiniCalcDimensional";
+import { QtyStepperInput } from "@/components/app/QtyStepperInput";
 import { blankObra, newId, parseProyecto, updateSettings, upsertObra, useAppState, type Obra } from "@/lib/obras-store";
 import {
   auditoriaPorM2,
@@ -917,22 +918,14 @@ function TaskRow({
           )}
         </div>
         <div className="flex items-center gap-1.5">
-          <div className="relative w-28 sm:w-32">
-            <Input
-              aria-label={`Cantidad ${tituloTarea}`}
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.01"
-              disabled={plateaRect}
-              title={plateaRect ? "Calculado automáticamente desde Ancho × Largo" : undefined}
-              className={cn("pr-10 text-right tabular", plateaRect && "bg-muted/70")}
-              value={value || ""}
-              placeholder="0"
-              onChange={(e) => onChange(num(e.target.value))}
-            />
-            <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{task.unidad}</span>
-          </div>
+          <QtyStepperInput
+            value={value}
+            unidad={task.unidad}
+            ariaLabel={`Cantidad ${tituloTarea}`}
+            disabled={plateaRect}
+            title={plateaRect ? "Calculado automáticamente desde Ancho × Largo" : undefined}
+            onChange={onChange}
+          />
           {soportaDim && (
             <Button
               type="button"
