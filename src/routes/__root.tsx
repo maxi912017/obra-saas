@@ -22,7 +22,7 @@ import {
   requestNotificationPermission,
 } from "../lib/notifications";
 import { isSupabaseConfigured } from "../lib/supabase";
-import { AuthGate, LicenseBadge } from "@/components/app/AuthGate";
+import { AuthGate, LicenseBadge, TrialBanner } from "@/components/app/AuthGate";
 import { PrivacyToggle } from "@/components/app/PrivacyToggle";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -181,6 +181,7 @@ function RootComponent() {
                   <ThemeToggle />
                 </div>
               </header>
+              <TrialBanner />
               {notifPerm === "default" && !bannerCerrado && (
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-accent/60 px-4 py-2 text-xs print:hidden">
                   <span className="flex items-center gap-2 font-medium">

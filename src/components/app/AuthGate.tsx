@@ -60,7 +60,7 @@ function GoogleIcon() {
   );
 }
 
-const portalRenewUrl = `${PORTAL_URL.replace(/\/$/, "")}/mis-apps?app=${encodeURIComponent(APP_SLUG)}&renew=1`;
+export const portalRenewUrl = `${PORTAL_URL.replace(/\/$/, "")}/mis-apps?app=${encodeURIComponent(APP_SLUG)}&renew=1`;
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const cloud = useCloudStatus();
@@ -450,11 +450,11 @@ export function LicenseBadge() {
   }
 
   const days = lic.daysLeft ?? 0;
-  const alerta = days <= 5;
-  const texto =
-    lic.planType === "trial"
-      ? `Prueba · ${days} ${days === 1 ? "día" : "días"}`
-      : `Suscripción · ${days} ${days === 1 ? "día" : "días"}`;
+  const esTrial = lic.planType === "trial";
+  const alerta = esTrial || days <= 5;
+  const texto = esTrial
+    ? `Prueba · ${days} ${days === 1 ? "día" : "días"}`
+    : `Suscripción · ${days} ${days === 1 ? "día" : "días"}`;
 
   return (
     <div
@@ -474,14 +474,48 @@ export function LicenseBadge() {
           rel="noreferrer"
           className="font-semibold underline underline-offset-2 hover:opacity-80"
         >
-          Renovar
+          {esTrial ? "Planes" : "Renovar"}
         </a>
       )}
     </div>
   );
 }
 
-export function CloudStatusBar() {
+export function TrialBanner() {
+  const cloud = useCloudStatus();
+  const lic = cloud.license;
+  if (!cloud.configured || !cloud.session || !lic) return null;
+  if (lic.planType === "pago_unico" && lic.expiresAt === null) return null;
+
+  const days = lic.daysLeft ?? 0;
+  const esTrial = lic.planType === "trial";
+  if (!esTrial && days > 5) return null;
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-950 dark:text-amber-100 print:hidden">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <CalendarClock className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-300" />
+        <span className="font-semibold">
+          {esTrial
+            ? `Estás en tu demo gratuita: te ${days === 1 ? "queda 1 día" : `quedan ${days} días`}.`
+            : `Tu suscripción vence en ${days} ${days === 1 ? "día" : "días"}.`}
+        </span>
+        <span className="text-amber-900/80 dark:text-amber-200/80">
+          Plan Mensual <b>$25.000</b> (30 días) · Trimestral <b>$65.000</b> (90 días)
+        </span>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <Button asChild size="sm" className="h-7 px-3 text-xs">
+          <a href={portalRenewUrl} target="_blank" rel="noreferrer">
+            <ExternalLink className="h-3.5 w-3.5" /> Suscribirme con Mercado Pago
+          </a>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function CloudStatusBar({ hideLicense = false }: { hideLicense?: boolean }) {
   const cloud = useCloudStatus();
   if (!cloud.configured || !cloud.session) return null;
 
@@ -507,7 +541,7 @@ export function CloudStatusBar() {
 
   return (
     <div className="flex items-center gap-1">
-      <LicenseBadge />
+      {!hideLicense && <LicenseBadge />}
       <button
         type="button"
         onClick={() => void syncFromCloud()}

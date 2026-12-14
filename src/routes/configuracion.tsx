@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   Calculator,
+  CalendarClock,
   CloudUpload,
   Download,
   ExternalLink,
@@ -32,20 +33,21 @@ import {
 import {
   abrirArchivoNube,
   canEditCloud,
+  connectGoogleWorkspacePermissions,
   descargarArchivoNube,
   eliminarArchivoNube,
   getGoogleProviderToken,
   listarArchivosNube,
   lockVault,
+  refreshProfile,
   restaurarBackupNube,
-  signInWithGoogleCloud,
   subirBackupNube,
   subirPdfNube,
   syncFromCloud,
   useCloudStatus,
   type ArchivoNube,
 } from "@/lib/cloud-sync";
-import { CloudStatusBar } from "@/components/app/AuthGate";
+import { CloudStatusBar, portalRenewUrl } from "@/components/app/AuthGate";
 import { ErrorLogButton } from "@/components/app/ErrorLogButton";
 import { downloadBlob, fmtMoney } from "@/lib/format";
 
@@ -136,7 +138,7 @@ function Configuracion() {
       <ModuloHeader kicker="Sistema" title="Configuración">
         <div className="flex flex-wrap items-center gap-2">
           <ErrorLogButton />
-          <CloudStatusBar />
+          <CloudStatusBar hideLicense />
           <Button asChild variant="outline" size="sm">
             <Link to="/calculadora">
               <Calculator className="h-4 w-4" /> Precios y parámetros
@@ -188,25 +190,74 @@ function Configuracion() {
         </div>
       </Panel>
 
+      {cloud.configured && cloud.session && cloud.license && (
+        <Panel
+          title="Plan y suscripción"
+          desc="Tu licencia se gestiona de forma segura desde tu cuenta de Impulsa Tu Negocio con Mercado Pago."
+          actions={
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" onClick={() => void refreshProfile()}>
+                <RefreshCw className="h-4 w-4" /> Verificar pago
+              </Button>
+              <Button asChild size="sm">
+                <a href={portalRenewUrl} target="_blank" rel="noreferrer">
+                  <ExternalLink className="h-4 w-4" />{" "}
+                  {cloud.license.planType === "trial" ? "Elegir plan y comprar" : "Renovar suscripción"}
+                </a>
+              </Button>
+            </div>
+          }
+        >
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-lg border bg-muted/40 p-3 text-xs">
+              <p className="text-muted-foreground">Estado actual</p>
+              <p className="mt-1 flex items-center gap-1.5 text-sm font-bold">
+                <CalendarClock className="h-4 w-4 text-primary" />
+                {cloud.license.planType === "trial"
+                  ? "Demo gratuita"
+                  : cloud.license.planType === "pago_unico"
+                    ? "Acceso vitalicio"
+                    : "Suscripción activa"}
+              </p>
+            </div>
+            <div className="rounded-lg border bg-muted/40 p-3 text-xs">
+              <p className="text-muted-foreground">Tiempo restante</p>
+              <p className="mt-1 text-sm font-bold">
+                {cloud.license.planType === "pago_unico" && cloud.license.expiresAt === null
+                  ? "Sin vencimiento"
+                  : `${cloud.license.daysLeft ?? 0} ${cloud.license.daysLeft === 1 ? "día" : "días"}`}
+              </p>
+            </div>
+            <div className="rounded-lg border bg-muted/40 p-3 text-xs">
+              <p className="text-muted-foreground">Planes disponibles</p>
+              <p className="mt-1 text-sm font-bold">$25.000 / 30 días</p>
+              <p className="text-[11px] text-muted-foreground">Trimestral: $65.000 / 90 días</p>
+            </div>
+          </div>
+        </Panel>
+      )}
+
       {cloud.configured && cloud.session && (
         <Panel
           title="Integraciones Google (Calendar y Contactos)"
-          desc="Permisos para agendar vencimientos en Google Calendar e importar contactos."
+          desc="Opcional: autorizá solo si querés agendar vencimientos en tu Google Calendar e importar contactos desde Google."
           actions={
             <Button
               variant="outline"
               size="sm"
-              onClick={() => void signInWithGoogleCloud()}
+              onClick={() => void connectGoogleWorkspacePermissions()}
             >
               <RefreshCw className="h-4 w-4" />{" "}
-              {getGoogleProviderToken() ? "Renovar permisos Google" : "Conectar permisos Google"}
+              {getGoogleProviderToken()
+                ? "Reconectar Google Calendar y Contactos"
+                : "Conectar Google Calendar y Contactos"}
             </Button>
           }
         >
           <p className="text-xs text-muted-foreground">
             {getGoogleProviderToken()
-              ? "Token de Google activo en esta sesión (Calendar y Contactos disponibles)."
-              : "Sin token OAuth activo en esta sesión: podés reconectar Google o usar el enlace web de Calendar."}
+              ? "Permisos de Google Calendar y Contactos activos en esta sesión."
+              : "No conectado. El inicio de sesión principal solo usa tu email y perfil; estos permisos se piden únicamente al tocar el botón de arriba."}
           </p>
         </Panel>
       )}
@@ -225,49 +276,6 @@ function Configuracion() {
           hint={`${JORNADA_HORAS} h de jornada`}
         />
       </section>
-
-      <Panel
-        title="Datos de mi empresa (encabezado de PDFs y reportes)"
-        desc="Personalizá el nombre, matrícula y contacto que salen en los cómputos y presupuestos PDF."
-        actions={
-          <Button
-            size="sm"
-            onClick={() => {
-              saveEmpresaProfile(empresaForm);
-              toast.success("Datos de la empresa guardados.");
-            }}
-          >
-            Guardar datos
-          </Button>
-        }
-      >
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="grid gap-1.5">
-            <Label htmlFor="emp-nombre">Nombre de la empresa</Label>
-            <Input id="emp-nombre" value={empresaForm.nombreEmpresa} onChange={(e) => setEmpresaForm((p) => ({ ...p, nombreEmpresa: e.target.value }))} placeholder="Ej. Constructora Sur" />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="emp-titular">Responsable / Titular</Label>
-            <Input id="emp-titular" value={empresaForm.titular} onChange={(e) => setEmpresaForm((p) => ({ ...p, titular: e.target.value }))} placeholder="Ej. Arq. / M.M.O. ..." />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="emp-mat">Matrícula / CUIT</Label>
-            <Input id="emp-mat" value={empresaForm.matricula} onChange={(e) => setEmpresaForm((p) => ({ ...p, matricula: e.target.value }))} placeholder="Ej. Mat. 1234" />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="emp-dir">Dirección / Ciudad</Label>
-            <Input id="emp-dir" value={empresaForm.direccion} onChange={(e) => setEmpresaForm((p) => ({ ...p, direccion: e.target.value }))} placeholder="Calle, ciudad, provincia" />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="emp-tel">Teléfono / WhatsApp</Label>
-            <Input id="emp-tel" value={empresaForm.telefono} onChange={(e) => setEmpresaForm((p) => ({ ...p, telefono: e.target.value }))} placeholder="+54 9 ..." />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="emp-mail">Email comercial</Label>
-            <Input id="emp-mail" value={empresaForm.email} onChange={(e) => setEmpresaForm((p) => ({ ...p, email: e.target.value }))} placeholder="contacto@empresa.com" />
-          </div>
-        </div>
-      </Panel>
 
       {cloud.configured && cloud.session && (
         <>

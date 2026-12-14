@@ -1104,6 +1104,33 @@ export async function signInWithGoogleCloud() {
   }
 }
 
+/**
+ * Autorización incremental: solicita Calendar y Contactos solo cuando el usuario
+ * presiona el botón de conectar integraciones (login principal queda limpio).
+ */
+export async function connectGoogleWorkspacePermissions() {
+  const sb = getSupabaseClient();
+  if (!sb) throw new Error("Supabase no está configurado.");
+  const { error } = await sb.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      ...(typeof window !== "undefined"
+        ? { redirectTo: `${window.location.origin}/configuracion` }
+        : {}),
+      scopes:
+        "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/contacts.readonly",
+      queryParams: {
+        access_type: "offline",
+        prompt: "consent select_account",
+      },
+    },
+  });
+  if (error) {
+    logAppError("auth-google-workspace", error);
+    throw error;
+  }
+}
+
 export async function signInWithEmailCloud(email: string, password: string) {
   const sb = getSupabaseClient();
   if (!sb) throw new Error("Supabase no está configurado.");
