@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { saludoCompleto, saludoParaHora } from "@/lib/saludo";
+import { extractFirstName, saludoCompleto, saludoParaHora } from "@/lib/saludo";
 
 describe("Saludo por franja horaria", () => {
   it.each([
@@ -17,7 +17,9 @@ describe("Saludo por franja horaria", () => {
     expect(saludoParaHora(hora)).toBe(esperado);
   });
 
-  it("incluye siempre el nombre al final", () => {
-    expect(saludoCompleto(15)).toBe("Buenas tardes, Alexis");
+  it("incluye el primer nombre cuando está disponible", () => {
+    expect(saludoCompleto(15, "Maxi Ruiz")).toBe("Buenas tardes, Maxi");
+    expect(saludoCompleto(9)).toBe("Buen día");
+    expect(extractFirstName("usuario@correo.com")).toBe("");
   });
 });

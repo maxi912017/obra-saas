@@ -1,7 +1,7 @@
 {
-  "name": "AR Constructora",
-  "short_name": "AR Constr.",
-  "description": "Gestión de obras y cómputo de materiales",
+  "name": "ObraPro",
+  "short_name": "ObraPro",
+  "description": "Gestión de obras, cómputo métrico y presupuestos en la nube",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

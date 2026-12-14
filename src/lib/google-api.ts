@@ -59,7 +59,7 @@ export async function crearEventoGoogleCalendar(
         },
         body: JSON.stringify({
           summary: ev.titulo,
-          description: ev.descripcion ?? "Recordatorio generado desde AR Constructora",
+          description: ev.descripcion ?? "Recordatorio generado desde ObraPro",
           start,
           end,
           reminders: {

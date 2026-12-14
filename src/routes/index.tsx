@@ -59,7 +59,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Inicio y Agenda — AR Constructora" },
+      { title: "Inicio y Agenda — ObraPro" },
       {
         name: "description",
         content: "Obras activas, saldo pendiente de cobro/pago y próximos recordatorios.",
@@ -157,7 +157,7 @@ function NuevoRecordatorioModal({ trigger }: { trigger: React.ReactNode }) {
         titulo: `${titulo.trim()} (${obraNombre})`,
         fecha,
         ...(hora ? { hora } : {}),
-        descripcion: `AR Constructora · ${TIPOS_RECORDATORIO.find((t) => t.key === tipo)?.label ?? tipo} · ${obraNombre}`,
+        descripcion: `ObraPro · ${TIPOS_RECORDATORIO.find((t) => t.key === tipo)?.label ?? tipo} · ${obraNombre}`,
       });
       if (calRes.via === "api") {
         toast.success("Recordatorio guardado y sincronizado con Google Calendar.");
@@ -330,7 +330,7 @@ function Dashboard() {
         titulo: `${titulo} (${obraNombre})`,
         fecha,
         ...(hora ? { hora } : {}),
-        descripcion: `Recordatorio de AR Constructora — Obra: ${obraNombre}`,
+        descripcion: `Recordatorio de ObraPro — Obra: ${obraNombre}`,
       });
       if (res.via === "api") {
         toast.success("Evento agendado en Google Calendar.");

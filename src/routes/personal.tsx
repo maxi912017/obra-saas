@@ -49,7 +49,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/personal")({
   head: () => ({
     meta: [
-      { title: "Personal y equipos — AR Constructora" },
+      { title: "Personal y equipos — ObraPro" },
       {
         name: "description",
         content: "Legajo de empleados, liquidaciones de pago y horas de mano de obra.",

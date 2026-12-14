@@ -48,7 +48,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/clientes")({
   head: () => ({
     meta: [
-      { title: "Clientes y proveedores — AR Constructora" },
+      { title: "Clientes y proveedores — ObraPro" },
       {
         name: "description",
         content: "Directorio en la nube de clientes, proveedores y subcontratistas, más cartera por obra.",

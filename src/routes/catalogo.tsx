@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/catalogo")({
   head: () => ({
     meta: [
-      { title: "Catálogo de materiales — AR Constructora" },
+      { title: "Catálogo de materiales — ObraPro" },
       {
         name: "description",
         content: "Los materiales de la planilla con su unidad de corralón y su precio.",

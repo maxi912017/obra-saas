@@ -18,6 +18,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { useEmpresaProfile } from "@/lib/empresa-profile";
 
 const secciones = [
   { title: "Inicio y Agenda", url: "/", icon: LayoutDashboard },
@@ -54,20 +55,28 @@ export function AppSidebar() {
   const { state, setOpenMobile } = useSidebar();
   const collapsed = state === "collapsed";
   const path = useRouterState({ select: (r) => r.location.pathname });
+  const empresa = useEmpresaProfile();
+
+  const linea1 = [empresa.titular || empresa.nombreEmpresa, empresa.matricula]
+    .filter(Boolean)
+    .join(" · ");
+  const linea2 = empresa.direccion || "ObraPro · App Web & PWA";
 
   return (
     <Sidebar collapsible="icon" className="print:hidden">
       <SidebarHeader className="border-b border-sidebar-border">
         {collapsed ? (
-          <div className="mx-auto grid h-8 w-8 place-items-center rounded-md bg-sidebar-primary font-sans text-sm font-bold text-sidebar-primary-foreground">
-            AR
+          <div className="mx-auto grid h-8 w-8 place-items-center rounded-md bg-sidebar-primary font-sans text-xs font-extrabold text-sidebar-primary-foreground">
+            OP
           </div>
         ) : (
-          <img
-            src="/logo2.jpeg"
-            alt="AR Constructora"
-            className="h-auto w-full max-w-[200px] px-1 py-2"
-          />
+          <div className="flex items-center gap-2.5 px-2 py-2.5">
+            <img
+              src="/obrapro-logo.svg"
+              alt="ObraPro"
+              className="h-9 w-auto dark:invert-0"
+            />
+          </div>
         )}
       </SidebarHeader>
       <SidebarContent>
@@ -94,10 +103,9 @@ export function AppSidebar() {
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border">
         {!collapsed && (
-          <div className="px-2 py-1 text-[11px] leading-tight text-sidebar-foreground/60">
-            M.M.O. Alexis Ruiz · Mat. 3019
-            <br />
-            General Pico, La Pampa
+          <div className="px-2 py-1 text-[11px] leading-tight text-sidebar-foreground/65">
+            <div className="truncate font-medium">{linea1 || "ObraPro"}</div>
+            <div className="truncate opacity-80">{linea2}</div>
           </div>
         )}
       </SidebarFooter>

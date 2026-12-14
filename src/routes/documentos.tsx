@@ -41,7 +41,7 @@ import {
 export const Route = createFileRoute("/documentos")({
   head: () => ({
     meta: [
-      { title: "Documentos y fotos — AR Constructora" },
+      { title: "Documentos y fotos — ObraPro" },
       {
         name: "description",
         content: "Archivo cifrado de PDFs, fotos de obra y notas agrupadas por obra.",

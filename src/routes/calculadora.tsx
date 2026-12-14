@@ -82,9 +82,9 @@ export const Route = createFileRoute("/calculadora")({
     typeof search["obra"] === "string" && search["obra"] ? { obra: search["obra"] } : {},
   head: () => ({
     meta: [
-      { title: "Calculadora de materiales — AR Constructora" },
+      { title: "Calculadora de materiales — ObraPro" },
       { name: "description", content: "Cómputo de materiales y mano de obra por rubro, pedido de corralón y costos." },
-      { property: "og:title", content: "Calculadora de materiales — AR Constructora" },
+      { property: "og:title", content: "Calculadora de materiales — ObraPro" },
       { property: "og:description", content: "Cómputo de materiales y mano de obra por rubro, pedido de corralón y costos." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -263,7 +263,7 @@ function Calculadora() {
 
   const share = async () => {
     const lines = pedido.map((l) => `• ${MATERIALES[l.key].nombre}: ${fmtNum(l.comercial.cantidad)} ${l.comercial.unidad}`);
-    const text = `AR Constructora — Pedido de materiales\n${draft.nombre}\n\n${[...lines, ...extras.map((l) => `• ${l.nombre}: ${fmtNum(l.cantidad)} ${l.unidad}`)].join("\n")}`;
+    const text = `ObraPro — Pedido de materiales\n${draft.nombre}\n\n${[...lines, ...extras.map((l) => `• ${l.nombre}: ${fmtNum(l.cantidad)} ${l.unidad}`)].join("\n")}`;
     if (navigator.share) {
       try {
         await navigator.share({ title: "Pedido de materiales", text });

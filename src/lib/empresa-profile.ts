@@ -7,6 +7,8 @@ export interface EmpresaProfile {
   direccion: string;
   telefono: string;
   email: string;
+  /** Logo propio en dataURL (JPEG/PNG) — se muestra en PDFs para cuentas Premium. */
+  logoDataUrl?: string;
 }
 
 export const DEFAULT_EMPRESA_PROFILE: EmpresaProfile = {
@@ -16,6 +18,7 @@ export const DEFAULT_EMPRESA_PROFILE: EmpresaProfile = {
   direccion: "",
   telefono: "",
   email: "",
+  logoDataUrl: "",
 };
 
 const STORAGE_KEY = "obrasaas:empresa";

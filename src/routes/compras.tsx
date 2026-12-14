@@ -38,7 +38,7 @@ import { fmtMoney, fmtNum } from "@/lib/format";
 export const Route = createFileRoute("/compras")({
   head: () => ({
     meta: [
-      { title: "Compras e inventario — AR Constructora" },
+      { title: "Compras e inventario — ObraPro" },
       {
         name: "description",
         content: "Lo que pide el cómputo de cada obra, frente a las órdenes de compra registradas.",

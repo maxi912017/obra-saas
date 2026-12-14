@@ -4,10 +4,12 @@ import { toast } from "sonner";
 import {
   Calculator,
   CalendarClock,
+  Check,
   CloudUpload,
   Download,
   ExternalLink,
   FileText,
+  ImagePlus,
   Lock,
   RefreshCw,
   RotateCcw,
@@ -55,7 +57,7 @@ import { downloadBlob, fmtMoney } from "@/lib/format";
 export const Route = createFileRoute("/configuracion")({
   head: () => ({
     meta: [
-      { title: "Configuración — AR Constructora" },
+      { title: "Configuración — ObraPro" },
       {
         name: "description",
         content: "Copias de seguridad en Supabase Storage, PDFs en la nube, equipo y referencias.",
@@ -71,6 +73,7 @@ function Configuracion() {
   const livePricing = useLiveAppPricing();
   const archivo = useRef<HTMLInputElement>(null);
   const pdfArchivo = useRef<HTMLInputElement>(null);
+  const logoArchivo = useRef<HTMLInputElement>(null);
   const [demo, setDemo] = useState(hayDemo(obras));
   const [backups, setBackups] = useState<ArchivoNube[]>([]);
   const [pdfs, setPdfs] = useState<ArchivoNube[]>([]);
@@ -78,9 +81,38 @@ function Configuracion() {
   const [subiendoPdf, setSubiendoPdf] = useState(false);
   const empresaSaved = useEmpresaProfile();
   const [empresaForm, setEmpresaForm] = useState(() => getEmpresaProfile());
+  const esPlanTrial = cloud.license?.planType === "trial";
   useEffect(() => {
     setEmpresaForm(empresaSaved);
   }, [empresaSaved]);
+
+  const subirLogoEmpresa = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 420;
+        const scale = img.naturalWidth > maxW ? maxW / img.naturalWidth : 1;
+        const w = Math.max(1, Math.round(img.naturalWidth * scale));
+        const h = Math.max(1, Math.round(img.naturalHeight * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+        setEmpresaForm((p) => ({ ...p, logoDataUrl: dataUrl }));
+        saveEmpresaProfile({ ...empresaForm, logoDataUrl: dataUrl });
+        toast.success("Logo de empresa guardado para tus PDFs.");
+      };
+      img.onerror = () => toast.error("No se pudo leer la imagen.");
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
 
   const cargarNube = async () => {
     if (!cloud.configured || !cloud.session || cloud.vaultStatus !== "unlocked") return;
@@ -190,6 +222,77 @@ function Configuracion() {
             <Input id="emp-mail" value={empresaForm.email} onChange={(e) => setEmpresaForm((p) => ({ ...p, email: e.target.value }))} placeholder="contacto@empresa.com" />
           </div>
         </div>
+        <div className="mt-4 rounded-xl border bg-muted/30 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              {empresaForm.logoDataUrl ? (
+                <img
+                  src={empresaForm.logoDataUrl}
+                  alt="Logo de tu empresa"
+                  className="h-12 w-auto max-w-[140px] rounded-md border bg-white object-contain p-1"
+                />
+              ) : (
+                <div className="grid h-12 w-12 place-items-center rounded-md border bg-background text-muted-foreground">
+                  <ImagePlus className="h-5 w-5" />
+                </div>
+              )}
+              <div className="text-xs">
+                <p className="font-semibold">Logo propio de tu empresa (PDFs)</p>
+                <p className="text-muted-foreground">
+                  {esPlanTrial
+                    ? "Función Premium: suscribite para quitar la marca de agua y mostrar tu logo en los presupuestos."
+                    : "Se imprime automáticamente en la cabecera de tus cómputos y presupuestos PDF."}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {esPlanTrial ? (
+                <Button asChild size="sm" variant="outline">
+                  <a href={portalRenewUrl} target="_blank" rel="noreferrer">
+                    <Sparkles className="h-4 w-4" /> Desbloquear con Premium
+                  </a>
+                </Button>
+              ) : (
+                <>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => logoArchivo.current?.click()}
+                  >
+                    <ImagePlus className="h-4 w-4" />{" "}
+                    {empresaForm.logoDataUrl ? "Cambiar logo" : "Subir logo"}
+                  </Button>
+                  {empresaForm.logoDataUrl && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setEmpresaForm((p) => ({ ...p, logoDataUrl: "" }));
+                        saveEmpresaProfile({ ...empresaForm, logoDataUrl: "" });
+                        toast.success("Logo eliminado.");
+                      }}
+                    >
+                      Quitar
+                    </Button>
+                  )}
+                  <input
+                    ref={logoArchivo}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (f) subirLogoEmpresa(f);
+                    }}
+                  />
+                </>
+              )}
+            </div>
+          </div>
+        </div>
       </Panel>
 
       {cloud.configured && cloud.session && cloud.license && (
@@ -244,6 +347,23 @@ function Configuracion() {
                 </p>
               )}
             </div>
+          </div>
+          <div className="mt-3 rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs">
+            <p className="mb-1.5 font-semibold">Ventajas del Plan Premium</p>
+            <ul className="grid gap-1 text-muted-foreground sm:grid-cols-2">
+              <li className="flex items-center gap-1.5">
+                <Check className="h-3.5 w-3.5 text-emerald-600" /> PDFs sin marca de agua de prueba
+              </li>
+              <li className="flex items-center gap-1.5">
+                <Check className="h-3.5 w-3.5 text-emerald-600" /> Tu propio logo y matrícula en reportes
+              </li>
+              <li className="flex items-center gap-1.5">
+                <Check className="h-3.5 w-3.5 text-emerald-600" /> Funciones nuevas y actualizaciones gratis
+              </li>
+              <li className="flex items-center gap-1.5">
+                <Check className="h-3.5 w-3.5 text-emerald-600" /> Sincronizado en PC y celular (PWA)
+              </li>
+            </ul>
           </div>
         </Panel>
       )}

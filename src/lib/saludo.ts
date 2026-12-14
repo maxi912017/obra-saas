@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-
-/** Nombre con el que la app saluda al profesional. */
-export const NOMBRE_SALUDO = "Alexis";
+import { useCloudStatus } from "./cloud-sync";
+import { useEmpresaProfile } from "./empresa-profile";
 
 export function saludoParaHora(h: number): "Buen día" | "Buenas tardes" | "Buenas noches" {
   if (h < 6) return "Buenas noches";
@@ -10,18 +9,32 @@ export function saludoParaHora(h: number): "Buen día" | "Buenas tardes" | "Buen
   return "Buenas noches";
 }
 
-export function saludoCompleto(h: number): string {
-  return `${saludoParaHora(h)}, ${NOMBRE_SALUDO}`;
+export function extractFirstName(raw?: string | null): string {
+  const clean = (raw ?? "").trim();
+  if (!clean) return "";
+  // Evitar devolver correos crudos o strings sin sentido
+  if (clean.includes("@")) return "";
+  const first = clean.split(/\s+/)[0] ?? "";
+  return first.length >= 2 ? first : "";
 }
 
-// El servidor renderiza sin conocer la hora local del visitante, así que se arranca con la
-// mañana fija y se corrige al montar; si cada lado calculara su propia hora, hidrataría distinto.
-const SALUDO_INICIAL = saludoCompleto(9);
+export function saludoCompleto(h: number, nombre?: string): string {
+  const base = saludoParaHora(h);
+  const first = extractFirstName(nombre);
+  return first ? `${base}, ${first}` : base;
+}
 
 export function useSaludo(): string {
-  const [saludo, setSaludo] = useState(SALUDO_INICIAL);
+  const cloud = useCloudStatus();
+  const empresa = useEmpresaProfile();
+  const nombre =
+    extractFirstName(empresa.titular) ||
+    extractFirstName(cloud.profile?.nombre) ||
+    "";
+
+  const [hora, setHora] = useState(9);
   useEffect(() => {
-    setSaludo(saludoCompleto(new Date().getHours()));
+    setHora(new Date().getHours());
   }, []);
-  return saludo;
+  return saludoCompleto(hora, nombre);
 }

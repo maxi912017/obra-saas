@@ -153,7 +153,7 @@ export function buildWhatsAppErrorUrl(opts: {
     typeof navigator !== "undefined" ? navigator.userAgent.slice(0, 90) : "desconocido";
 
   const lineas = [
-    `*AR Constructora — Reporte de errores*`,
+    `*ObraPro — Reporte de errores*`,
     `Fecha: ${fecha}`,
     `Usuario: ${opts.userEmail || "sin sesión"}`,
     `Ruta: ${ruta}`,

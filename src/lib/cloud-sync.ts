@@ -123,6 +123,10 @@ function setCloud(patch: Partial<CloudStatusState>) {
   for (const l of cloudListeners) l();
 }
 
+export function getCloudStatus(): CloudStatusState {
+  return cloudState;
+}
+
 export function useCloudStatus(): CloudStatusState {
   return useSyncExternalStore(
     (l) => {

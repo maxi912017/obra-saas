@@ -839,7 +839,7 @@ export interface ProyectoArchivo {
 export function parseProyecto(text: string): ProyectoArchivo {
   const data = JSON.parse(text) as Partial<ProyectoArchivo> & { version?: number };
   if (data.app !== "ARConstructora" || !data.obra || typeof data.obra !== "object") {
-    throw new Error("El archivo no es un proyecto de AR Constructora.");
+    throw new Error("El archivo no es un proyecto de ObraPro.");
   }
   return {
     app: "ARConstructora",
@@ -858,7 +858,7 @@ export function snapshot(): AppState {
 export function restoreSnapshot(text: string) {
   const data = JSON.parse(text) as Partial<AppState>;
   if (!Array.isArray(data.obras)) {
-    throw new Error("El archivo no es un respaldo de AR Constructora.");
+    throw new Error("El archivo no es un respaldo de ObraPro.");
   }
   const next = normalizarEstado(data);
   set(next, { kind: "replace_all", state: next });

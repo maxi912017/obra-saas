@@ -48,7 +48,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/finanzas")({
   head: () => ({
     meta: [
-      { title: "Pagos y Caja — AR Constructora" },
+      { title: "Pagos y Caja — ObraPro" },
       {
         name: "description",
         content: "Pagos a personal, proveedores y subcontratos, y control de caja.",
@@ -188,7 +188,7 @@ function RegistrarPagoModal({ trigger }: { trigger: ReactNode }) {
       await crearEventoGoogleCalendar({
         titulo: `Pago pendiente: ${nombreFinal} (${fmtMoney(valor)})`,
         fecha: vencimiento,
-        descripcion: `AR Constructora · ${obraNombre} · Medio: ${medio}`,
+        descripcion: `ObraPro · ${obraNombre} · Medio: ${medio}`,
       });
     }
 
@@ -580,7 +580,7 @@ function PagosYCaja() {
                         void crearEventoGoogleCalendar({
                           titulo: `Pago pendiente: ${item.destinatario} (${fmtMoney(item.monto)})`,
                           fecha: item.vencimiento,
-                          descripcion: `AR Constructora · ${item.obraNombre}`,
+                          descripcion: `ObraPro · ${item.obraNombre}`,
                         }).then((res) => {
                           if (res.via === "api") {
                             toast.success("Agendado en Google Calendar.");

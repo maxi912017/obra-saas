@@ -8,7 +8,7 @@ import { fmtMoney, fmtNum } from "@/lib/format";
 export const Route = createFileRoute("/subcontratos")({
   head: () => ({
     meta: [
-      { title: "Subcontratos — AR Constructora" },
+      { title: "Subcontratos — ObraPro" },
       {
         name: "description",
         content: "Lo contratado a terceros por obra y su peso sobre el presupuesto.",

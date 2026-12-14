@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/gerencia")({
   head: () => ({
     meta: [
-      { title: "Resumen de gerencia — AR Constructora" },
+      { title: "Resumen de gerencia — ObraPro" },
       {
         name: "description",
         content: "Obras por estado, materiales globales y rentabilidad por obra.",

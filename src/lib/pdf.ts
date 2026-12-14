@@ -14,6 +14,7 @@ import {
 } from "./computo/calc";
 import { MATERIALES, RUBROS } from "./computo/data";
 import { fmtMoney, fmtNum } from "./format";
+import { getCloudStatus } from "./cloud-sync";
 import { getEmpresaProfile } from "./empresa-profile";
 import type { Obra } from "./obras-store";
 
@@ -55,46 +56,20 @@ export interface DatosPdf {
     config: PresupuestoConfig;
     resumen: PresupuestoResumen;
   };
+  /** Fuerza o desactiva la marca de agua de prueba. Por defecto se lee de la licencia activa. */
+  esTrial?: boolean;
 }
 
-async function logo() {
+async function loadCustomLogo(dataUrl?: string) {
+  if (!dataUrl || !dataUrl.startsWith("data:image/")) return null;
   try {
-    const r = await fetch("/logo4.jpeg");
-    if (!r.ok) return null;
-    const bytes = new Uint8Array(await r.arrayBuffer());
-    // De 8k en 8k: String.fromCharCode con todos los bytes de golpe revienta con logos grandes.
-    const partes: string[] = [];
-    for (let i = 0; i < bytes.length; i += 8192) {
-      partes.push(String.fromCharCode(...bytes.subarray(i, i + 8192)));
-    }
-    const crudo = `data:image/jpeg;base64,${btoa(partes.join(""))}`;
-    // El tamaño se lee de los marcadores SOF, sin decodificar: así el PDF siempre sale
-    // con una matriz de escala explícita aunque el visor no sepa leer el JPEG.
-    const dims = jpegDimensiones(bytes) ?? (await medir(crudo));
-    if (!dims) return null;
-    return { data: (await baseline(crudo)) ?? crudo, ...dims };
+    const dims = await medir(dataUrl);
+    if (!dims || dims.w <= 0 || dims.h <= 0) return null;
+    const normalized = (await baseline(dataUrl)) ?? dataUrl;
+    return { data: normalized, ...dims };
   } catch {
     return null;
   }
-}
-
-/** SOF0..SOF15 de un JPEG (salvo C4/C8/CC, que no describen el marco). */
-function jpegDimensiones(b: Uint8Array) {
-  if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return null;
-  for (let i = 2; i + 9 < b.length; ) {
-    if (b[i] !== 0xff) {
-      i++;
-      continue;
-    }
-    const marcador = b[i + 1] ?? 0;
-    const largo = ((b[i + 2] ?? 0) << 8) | (b[i + 3] ?? 0);
-    if (marcador >= 0xc0 && marcador <= 0xcf && marcador !== 0xc4 && marcador !== 0xc8 && marcador !== 0xcc) {
-      return { h: ((b[i + 5] ?? 0) << 8) | (b[i + 6] ?? 0), w: ((b[i + 7] ?? 0) << 8) | (b[i + 8] ?? 0) };
-    }
-    // Sin payload (EOI, RSTn, TEM): avanzar de a dos para no perder el siguiente marcador.
-    i += marcador === 0xd8 || marcador === 0x01 || (marcador >= 0xd0 && marcador <= 0xd7) ? 2 : 2 + largo;
-  }
-  return null;
 }
 
 function cargar(data: string) {
@@ -132,19 +107,37 @@ async function baseline(data: string) {
 }
 
 /** El mismo informe de PrintReport, pero descargado como archivo, sin pasar por el diálogo de impresión. */
-export async function pdfComputo({ obra, results, pedido, labor, tot, secciones, duracion, presupuesto }: DatosPdf): Promise<Blob> {
+export async function pdfComputo({ obra, results, pedido, labor, tot, secciones, duracion, presupuesto, esTrial }: DatosPdf): Promise<Blob> {
   const sec: PdfSecciones = { ...DEFAULT_PDF_SECCIONES, ...secciones };
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   doc.setFont("helvetica", "normal");
   let y = MARGEN;
 
-  const img = await logo();
+  const isTrialMode =
+    typeof esTrial === "boolean"
+      ? esTrial
+      : getCloudStatus().license?.planType === "trial";
+
+  const empresa = getEmpresaProfile();
+  const img = !isTrialMode ? await loadCustomLogo(empresa.logoDataUrl) : null;
   if (img) {
     const ancho = Math.min(46, 12 * (img.w / img.h));
     doc.addImage(img.data, "JPEG", MARGEN, y, ancho, ancho * (img.h / img.w));
+  } else {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(13);
+    doc.setTextColor(25, 25, 25);
+    doc.text(txt(empresa.nombreEmpresa || "ObraPro"), MARGEN, y + 6);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.5);
+    doc.setTextColor(110, 110, 110);
+    doc.text(
+      txt(isTrialMode ? "Versión de prueba · ObraPro" : "Gestión de obras y cómputo"),
+      MARGEN,
+      y + 10.5,
+    );
+    doc.setTextColor(0, 0, 0);
   }
-
-  const empresa = getEmpresaProfile();
   doc.setFontSize(9);
   const titularLinea = [empresa.nombreEmpresa || "ObraPro", empresa.titular, empresa.matricula]
     .filter(Boolean)
@@ -359,6 +352,28 @@ export async function pdfComputo({ obra, results, pedido, labor, tot, secciones,
   doc.setFontSize(8);
   for (let p = 1; p <= paginas; p++) {
     doc.setPage(p);
+    if (isTrialMode) {
+      doc.saveGraphicsState();
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(26);
+      doc.setTextColor(215, 215, 215);
+      doc.text(txt("OBRAPRO · VERSION DE PRUEBA"), 105, 165, {
+        align: "center",
+        angle: 35,
+      });
+      doc.restoreGraphicsState();
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.5);
+      doc.setTextColor(140, 140, 140);
+      doc.text(
+        txt("Generado con ObraPro (Demo gratuita) · Pasate a Premium para quitar esta marca y usar tu logo"),
+        105,
+        285,
+        { align: "center" },
+      );
+      doc.setTextColor(0, 0, 0);
+      doc.setFontSize(8);
+    }
     doc.text(txt(`Página ${p} de ${paginas}`), MARGEN, 290);
     const pie = [empresa.nombreEmpresa || "ObraPro", empresa.direccion].filter(Boolean).join(" — ");
     doc.text(txt(pie), MARGEN + ANCHO, 290, { align: "right" });
