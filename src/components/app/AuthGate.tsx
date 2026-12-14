@@ -36,6 +36,7 @@ import {
 } from "@/lib/cloud-sync";
 import { cn } from "@/lib/utils";
 import { formatArsPrice, useLiveAppPricing } from "@/lib/live-pricing";
+import { getSupabaseClient } from "@/lib/supabase";
 import { ErrorLogButton } from "./ErrorLogButton";
 
 function GoogleIcon() {
@@ -65,6 +66,7 @@ export const portalRenewUrl = `${PORTAL_URL.replace(/\/$/, "")}/mis-apps?app=${e
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const cloud = useCloudStatus();
+  const pricing = useLiveAppPricing();
   const [enviando, setEnviando] = useState(false);
   const [modoAuth, setModoAuth] = useState<"login" | "registro">("login");
   const [nombre, setNombre] = useState("");
@@ -296,6 +298,33 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   if (!cloud.license?.isActive) {
     const vencio = Boolean(cloud.license && (cloud.license.status === "expired" || cloud.license.daysLeft === 0));
+    const puedeActivarTrial = !cloud.license && pricing.trialDays > 0;
+
+    const onActivarTrial = async () => {
+      const sb = getSupabaseClient();
+      if (!sb) return;
+      setEnviando(true);
+      try {
+        const { data, error } = await sb.rpc("activate_app_trial", { p_app_slug: APP_SLUG });
+        if (error) throw error;
+        const res = data as { ok?: boolean; trial_days?: number; reason?: string };
+        if (!res.ok) {
+          toast.error(
+            res.reason === "already_used"
+              ? "Ya utilizaste tu prueba gratuita de ObraPro."
+              : "No se pudo activar la prueba gratuita.",
+          );
+          return;
+        }
+        toast.success(`¡Prueba gratis activada por ${res.trial_days ?? pricing.trialDays} días!`);
+        await refreshProfile();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Error al activar la prueba.");
+      } finally {
+        setEnviando(false);
+      }
+    };
+
     return (
       <div className="relative grid min-h-screen place-items-center bg-background p-4">
         <div className="absolute right-4 top-4">
@@ -304,18 +333,30 @@ export function AuthGate({ children }: { children: ReactNode }) {
         <div className="w-full max-w-md space-y-4 rounded-2xl border bg-card p-6 text-center shadow-card sm:p-8">
           <CalendarClock className="mx-auto h-10 w-10 text-primary" />
           <h1 className="font-display text-xl font-bold">
-            {vencio ? "Tu suscripción de 30 días venció" : "Activá tu suscripción mensual"}
+            {vencio
+              ? "Tu suscripción venció"
+              : puedeActivarTrial
+                ? `Probá ObraPro ${pricing.trialDays} días gratis`
+                : "Activá tu suscripción mensual"}
           </h1>
           <p className="text-sm text-muted-foreground">
             Cuenta: <b>{cloud.profile?.email}</b>.{" "}
             {vencio
-              ? "Tus datos y obras siguen guardados y cifrados en la nube. Renová por 30 días desde el portal para seguir trabajando."
-              : "No encontramos una licencia activa para esta app. Adquirí tu pase de 30 días en el portal para habilitar el acceso."}
+              ? "Tus datos y obras siguen guardados y cifrados en la nube. Renová desde el portal para seguir trabajando."
+              : puedeActivarTrial
+                ? "Tu reloj de prueba todavía no empezó. Activalo recién ahora si querés probar ObraPro sin tarjeta."
+                : "No encontramos una licencia activa para esta app. Adquirí tu pase en el portal para habilitar el acceso."}
           </p>
           <div className="flex flex-col gap-2 pt-2">
-            <Button asChild className="h-11 w-full">
+            {puedeActivarTrial && (
+              <Button className="h-11 w-full" disabled={enviando} onClick={() => void onActivarTrial()}>
+                {enviando && <Loader2 className="h-4 w-4 animate-spin" />}
+                Activar prueba gratis ({pricing.trialDays} días)
+              </Button>
+            )}
+            <Button asChild variant={puedeActivarTrial ? "outline" : "default"} className="h-11 w-full">
               <a href={portalRenewUrl} target="_blank" rel="noreferrer">
-                <ExternalLink className="h-4 w-4" /> Renovar 30 días en el portal
+                <ExternalLink className="h-4 w-4" /> Ver planes y pagar con Mercado Pago
               </a>
             </Button>
             <Button variant="outline" className="h-10 w-full" onClick={() => void refreshProfile()}>
