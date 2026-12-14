@@ -559,7 +559,7 @@ function Settings() {
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="s-barra">Metros por barra</Label>
-              <Input id="s-barra" type="number" min="1" step="0.5" className="h-11 text-right tabular md:h-9" value={settings.barraHierro} onChange={(e) => updateSettings({ barraHierro: num(e.target.value) || 12 })} />
+              <Input id="s-barra" type="number" min="1" step="1" className="h-11 text-right tabular md:h-9" value={settings.barraHierro} onChange={(e) => updateSettings({ barraHierro: num(e.target.value) || 12 })} />
             </div>
           </div>
           <label className="mt-3 flex cursor-pointer items-center gap-2 border-t pt-3 text-xs text-muted-foreground">
@@ -782,14 +782,14 @@ function RubroBlock({
           <div className="flex flex-wrap items-center gap-3 bg-muted/30 px-4 py-2.5 text-xs">
             <div className="flex items-center gap-1.5">
               <span className="font-medium text-muted-foreground">Paquete muro ext.:</span>
-              <Input type="number" min="0" step="0.1" inputMode="decimal" className="h-7 w-20 text-right text-xs tabular" placeholder="m²" value={paqExtM2} onChange={(e) => setPaqExtM2(e.target.value)} />
+              <Input type="number" min="0" step="1" inputMode="decimal" className="h-7 w-20 text-right text-xs tabular" placeholder="m²" value={paqExtM2} onChange={(e) => setPaqExtM2(e.target.value)} />
               <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[11px]" onClick={aplicarPaqueteExt}>
                 Azotado + Grueso + Fino
               </Button>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="font-medium text-muted-foreground">Paquete muro int.:</span>
-              <Input type="number" min="0" step="0.1" inputMode="decimal" className="h-7 w-20 text-right text-xs tabular" placeholder="m²" value={paqIntM2} onChange={(e) => setPaqIntM2(e.target.value)} />
+              <Input type="number" min="0" step="1" inputMode="decimal" className="h-7 w-20 text-right text-xs tabular" placeholder="m²" value={paqIntM2} onChange={(e) => setPaqIntM2(e.target.value)} />
               <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[11px]" onClick={aplicarPaqueteInt}>
                 Grueso + Fino
               </Button>
@@ -1003,7 +1003,7 @@ function TaskRow({
                     type="number"
                     inputMode="decimal"
                     min="0"
-                    step="0.01"
+                    step="1"
                     className="h-9 text-right tabular"
                     value={plateaOpts.ancho || ""}
                     placeholder="0"
@@ -1021,7 +1021,7 @@ function TaskRow({
                     type="number"
                     inputMode="decimal"
                     min="0"
-                    step="0.01"
+                    step="1"
                     className="h-9 text-right tabular"
                     value={plateaOpts.largo || ""}
                     placeholder="0"
@@ -1041,7 +1041,7 @@ function TaskRow({
                 type="number"
                 inputMode="decimal"
                 min="0"
-                step="0.5"
+                step="1"
                 className="h-9 text-right tabular"
                 value={cantidades[PLATEA_ESPESOR_KEY] ?? ""}
                 placeholder="10"
@@ -1069,7 +1069,7 @@ function TaskRow({
                 type="number"
                 inputMode="decimal"
                 min="0"
-                step="0.1"
+                step="1"
                 className="h-9 text-right tabular"
                 value={cantidades[PLATEA_ENC_ML_KEY] || ""}
                 placeholder="0"
@@ -1409,7 +1409,7 @@ function Parametrico({ onApply, defaultM2 }: { onApply: (c: Cantidades) => void;
         </p>
         <div className="grid gap-1.5">
           <Label htmlFor="p-m2" className="text-secondary-foreground">Superficie cubierta (m²)</Label>
-          <Input id="p-m2" type="number" min="0" step="0.01" className="bg-background text-foreground" value={m2 || ""} onChange={(e) => setM2(num(e.target.value))} />
+          <Input id="p-m2" type="number" min="0" step="1" className="bg-background text-foreground" value={m2 || ""} onChange={(e) => setM2(num(e.target.value))} />
         </div>
         <Button
           className="w-full"
@@ -1628,7 +1628,7 @@ function LineasSueltas({ sueltas, onPatch, onAdd, onDelete }: { sueltas: LineaSu
                     <Input aria-label="Unidad" className="h-11 w-24 md:h-9" value={l.unidad} placeholder="viaje" onChange={(e) => onPatch(l.id, { unidad: e.target.value })} />
                   </td>
                   <td className="px-3 py-2">
-                    <Input aria-label="Cantidad" type="number" min="0" step="0.01" inputMode="decimal" className="ml-auto h-11 w-24 text-right tabular md:h-9" value={l.cantidad || ""} placeholder="0" onChange={(e) => onPatch(l.id, { cantidad: num(e.target.value) })} />
+                    <Input aria-label="Cantidad" type="number" min="0" step="1" inputMode="decimal" className="ml-auto h-11 w-24 text-right tabular md:h-9" value={l.cantidad || ""} placeholder="0" onChange={(e) => onPatch(l.id, { cantidad: num(e.target.value) })} />
                   </td>
                   <td className="px-3 py-2">
                     <Input aria-label="Precio unitario" type="number" min="0" inputMode="decimal" className="ml-auto h-11 w-32 text-right tabular md:h-9" value={l.precioUnitario || ""} placeholder="0" onChange={(e) => onPatch(l.id, { precioUnitario: num(e.target.value) })} />

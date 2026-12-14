@@ -194,7 +194,7 @@ export function MiniCalcDimensional({ obraId, taskId, unidad, conAberturas, onAp
               <Input
                 type="number"
                 min="0"
-                step="0.01"
+                step="1"
                 inputMode="decimal"
                 placeholder="Largo (m)"
                 title="Largo en metros"
@@ -218,7 +218,7 @@ export function MiniCalcDimensional({ obraId, taskId, unidad, conAberturas, onAp
                 <Input
                   type="number"
                   min="0"
-                  step="0.01"
+                  step="1"
                   inputMode="decimal"
                   placeholder={unidad === "m²" ? "Ancho/Alto" : "Ancho (m)"}
                   title="Ancho o alto en metros"
@@ -231,7 +231,7 @@ export function MiniCalcDimensional({ obraId, taskId, unidad, conAberturas, onAp
                 <Input
                   type="number"
                   min="0"
-                  step="0.01"
+                  step="1"
                   inputMode="decimal"
                   placeholder="Prof. (m)"
                   title="Profundidad o altura en metros"
@@ -299,7 +299,7 @@ export function MiniCalcDimensional({ obraId, taskId, unidad, conAberturas, onAp
             <Input
               type="number"
               min="0"
-              step="0.1"
+              step="1"
               inputMode="decimal"
               className="h-7 w-16 text-right text-[11px] tabular"
               value={state.descLibreM2 || ""}

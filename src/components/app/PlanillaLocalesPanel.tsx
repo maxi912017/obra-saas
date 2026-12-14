@@ -187,13 +187,13 @@ export function PlanillaLocalesPanel({ obraId, onApplyPatch }: Props) {
                         />
                       </td>
                       <td className="px-1.5 py-1.5">
-                        <Input type="number" min="0" step="0.05" inputMode="decimal" className="ml-auto h-8 w-16 text-right text-xs" value={l.largo || ""} placeholder="0" onChange={(e) => patchLocal(l.id, { largo: num(e.target.value) })} />
+                        <Input type="number" min="0" step="1" inputMode="decimal" className="ml-auto h-8 w-16 text-right text-xs" value={l.largo || ""} placeholder="0" onChange={(e) => patchLocal(l.id, { largo: num(e.target.value) })} />
                       </td>
                       <td className="px-1.5 py-1.5">
-                        <Input type="number" min="0" step="0.05" inputMode="decimal" className="ml-auto h-8 w-16 text-right text-xs" value={l.ancho || ""} placeholder="0" onChange={(e) => patchLocal(l.id, { ancho: num(e.target.value) })} />
+                        <Input type="number" min="0" step="1" inputMode="decimal" className="ml-auto h-8 w-16 text-right text-xs" value={l.ancho || ""} placeholder="0" onChange={(e) => patchLocal(l.id, { ancho: num(e.target.value) })} />
                       </td>
                       <td className="px-1.5 py-1.5">
-                        <Input type="number" min="0" step="0.05" inputMode="decimal" className="ml-auto h-8 w-16 text-right text-xs" value={l.alto || ""} placeholder="2.7" onChange={(e) => patchLocal(l.id, { alto: num(e.target.value) })} />
+                        <Input type="number" min="0" step="1" inputMode="decimal" className="ml-auto h-8 w-16 text-right text-xs" value={l.alto || ""} placeholder="2.7" onChange={(e) => patchLocal(l.id, { alto: num(e.target.value) })} />
                       </td>
                       <td className="px-1.5 py-1.5">
                         <Input type="number" min="0" step="1" inputMode="numeric" className="ml-auto h-8 w-14 text-right text-xs" value={l.puertas || ""} placeholder="0" onChange={(e) => patchLocal(l.id, { puertas: num(e.target.value) })} />
