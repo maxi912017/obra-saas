@@ -64,19 +64,17 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon" className="print:hidden">
-      <SidebarHeader className="border-b border-sidebar-border">
+      <SidebarHeader className="border-b border-sidebar-border px-3 py-3">
         {collapsed ? (
-          <div className="mx-auto grid h-8 w-8 place-items-center rounded-md bg-sidebar-primary font-sans text-xs font-extrabold text-sidebar-primary-foreground">
+          <div className="mx-auto grid h-9 w-9 place-items-center rounded-lg border border-sidebar-primary/30 bg-sidebar-accent font-sans text-xs font-extrabold text-sidebar-primary">
             OP
           </div>
         ) : (
-          <div className="flex items-center gap-2.5 px-2 py-2.5">
-            <img
-              src="/obrapro-logo.svg"
-              alt="ObraPro"
-              className="h-9 w-auto dark:invert-0"
-            />
-          </div>
+          <img
+            src="/obrapro-logo.svg?v=2"
+            alt="ObraPro"
+            className="h-auto w-full max-w-[220px] object-contain"
+          />
         )}
       </SidebarHeader>
       <SidebarContent>
@@ -103,9 +101,21 @@ export function AppSidebar() {
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border">
         {!collapsed && (
-          <div className="px-2 py-1 text-[11px] leading-tight text-sidebar-foreground/65">
-            <div className="truncate font-medium">{linea1 || "ObraPro"}</div>
-            <div className="truncate opacity-80">{linea2}</div>
+          <div className="space-y-1.5 px-2 py-1.5 text-[11px] leading-tight text-sidebar-foreground/65">
+            <div>
+              <div className="truncate font-semibold text-sidebar-foreground/90">
+                {linea1 || "ObraPro"}
+              </div>
+              <div className="truncate opacity-80">{linea2}</div>
+            </div>
+            <a
+              href="https://www.impulsatunegocio.digital"
+              target="_blank"
+              rel="noreferrer"
+              className="block truncate border-t border-sidebar-border/60 pt-1.5 text-[10px] font-medium tracking-wide text-sidebar-foreground/50 transition-colors hover:text-sidebar-primary"
+            >
+              by <span className="font-bold text-sidebar-primary">impulsa tu negocio.dev</span>
+            </a>
           </div>
         )}
       </SidebarFooter>

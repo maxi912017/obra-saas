@@ -23,7 +23,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Metric, ModuloHeader, Panel, Vacio } from "@/components/app/Modulo";
 import { snapshot, restoreSnapshot, useAppState } from "@/lib/obras-store";
-import { getEmpresaProfile, saveEmpresaProfile, useEmpresaProfile } from "@/lib/empresa-profile";
+import {
+  getEmpresaProfile,
+  PDF_COLOR_PRESETS,
+  saveEmpresaProfile,
+  useEmpresaProfile,
+} from "@/lib/empresa-profile";
 import { cargarDemo, hayDemo, quitarDemo } from "@/lib/demo";
 import {
   CATEGORIAS_UOCRA,
@@ -290,6 +295,55 @@ function Configuracion() {
                   />
                 </>
               )}
+            </div>
+          </div>
+
+          <div className="mt-3.5 border-t pt-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs">
+                <p className="font-semibold">Color de acento de tus PDFs</p>
+                <p className="text-muted-foreground">
+                  {esPlanTrial
+                    ? "Función Premium: elegí el color de líneas y encabezados para combinar con tu marca."
+                    : "Se aplica a las líneas y encabezados de tus cómputos y presupuestos PDF."}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {PDF_COLOR_PRESETS.map((preset) => {
+                  const selected =
+                    (empresaForm.pdfColorHex ?? "#4d7c0f").toLowerCase() ===
+                    preset.hex.toLowerCase();
+                  return (
+                    <button
+                      key={preset.hex}
+                      type="button"
+                      disabled={esPlanTrial}
+                      title={preset.label}
+                      onClick={() => {
+                        setEmpresaForm((p) => ({ ...p, pdfColorHex: preset.hex }));
+                        saveEmpresaProfile({ ...empresaForm, pdfColorHex: preset.hex });
+                        toast.success(`Color de PDF: ${preset.label}`);
+                      }}
+                      className={`h-7 w-7 rounded-full border-2 transition-transform hover:scale-110 disabled:cursor-not-allowed disabled:opacity-40 ${
+                        selected ? "border-foreground ring-2 ring-ring" : "border-transparent"
+                      }`}
+                      style={{ backgroundColor: preset.hex }}
+                    />
+                  );
+                })}
+                <input
+                  type="color"
+                  disabled={esPlanTrial}
+                  title="Color personalizado"
+                  value={empresaForm.pdfColorHex ?? "#4d7c0f"}
+                  onChange={(e) => {
+                    const hex = e.target.value;
+                    setEmpresaForm((p) => ({ ...p, pdfColorHex: hex }));
+                    saveEmpresaProfile({ ...empresaForm, pdfColorHex: hex });
+                  }}
+                  className="h-7 w-8 cursor-pointer rounded border bg-background p-0.5 disabled:cursor-not-allowed disabled:opacity-40"
+                />
+              </div>
             </div>
           </div>
         </div>

@@ -24,7 +24,18 @@ const txt = (s: string) => s.replace(FINOS, " ");
 
 const MARGEN = 12;
 const ANCHO = 210 - MARGEN * 2;
-const ROJO: [number, number, number] = [165, 26, 40];
+const DEFAULT_ACCENT: [number, number, number] = [77, 124, 15];
+
+function hexToRgb(hex?: string): [number, number, number] {
+  if (!hex) return DEFAULT_ACCENT;
+  const clean = hex.trim().replace(/^#/, "");
+  if (!/^[0-9a-f]{6}$/i.test(clean)) return DEFAULT_ACCENT;
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
 
 export interface PdfSecciones {
   tareas: boolean;
@@ -119,6 +130,9 @@ export async function pdfComputo({ obra, results, pedido, labor, tot, secciones,
       : getCloudStatus().license?.planType === "trial";
 
   const empresa = getEmpresaProfile();
+  const acentoRgb: [number, number, number] = !isTrialMode
+    ? hexToRgb(empresa.pdfColorHex)
+    : DEFAULT_ACCENT;
   const img = !isTrialMode ? await loadCustomLogo(empresa.logoDataUrl) : null;
   if (img) {
     const ancho = Math.min(46, 12 * (img.w / img.h));
@@ -148,7 +162,7 @@ export async function pdfComputo({ obra, results, pedido, labor, tot, secciones,
     const t = txt(linea);
     doc.text(t, MARGEN + ANCHO - doc.getTextWidth(t), y + 3 + i * 4.2);
   }
-  doc.setDrawColor(...ROJO);
+  doc.setDrawColor(...acentoRgb);
   doc.setLineWidth(0.8);
   doc.line(MARGEN, y + 19, MARGEN + ANCHO, y + 19);
   y += 24;
@@ -176,7 +190,7 @@ export async function pdfComputo({ obra, results, pedido, labor, tot, secciones,
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10);
     doc.text(txt(titulo.toUpperCase()), MARGEN, y);
-    doc.setDrawColor(...ROJO);
+    doc.setDrawColor(...acentoRgb);
     doc.setLineWidth(0.3);
     doc.line(MARGEN, y + 1.2, MARGEN + ANCHO, y + 1.2);
     autoTable(doc, {
@@ -299,7 +313,7 @@ export async function pdfComputo({ obra, results, pedido, labor, tot, secciones,
       ...(sec.manoObra ? [`Mano de obra: ${fmtMoney(tot.costoManoObra)}`] : []),
       `Total: ${fmtMoney(totalMostrado)}`,
     ];
-    doc.setDrawColor(...ROJO);
+    doc.setDrawColor(...acentoRgb);
     doc.setLineWidth(0.8);
     doc.line(MARGEN + ANCHO - 80, y, MARGEN + ANCHO, y);
     y += 5;

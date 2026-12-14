@@ -404,6 +404,20 @@ function Dashboard() {
         />
       </section>
 
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-accent/50 px-4 py-3 text-xs">
+        <div className="space-y-0.5">
+          <p className="font-bold text-foreground">
+            Personalizá tus presupuestos PDF con tu marca
+          </p>
+          <p className="text-muted-foreground">
+            En <b>Configuración</b> podés cargar tu <b>logo propio</b>, elegir el <b>color de tus PDFs</b> y quitar la marca de agua (funciones Premium).
+          </p>
+        </div>
+        <Button asChild size="sm" variant="outline" className="h-8 shrink-0 text-xs">
+          <Link to="/configuracion">Ir a Configuración</Link>
+        </Button>
+      </section>
+
       <section className="rounded-xl border bg-card p-4 shadow-card">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-base font-bold">

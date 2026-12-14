@@ -9,7 +9,18 @@ export interface EmpresaProfile {
   email: string;
   /** Logo propio en dataURL (JPEG/PNG) — se muestra en PDFs para cuentas Premium. */
   logoDataUrl?: string;
+  /** Color de acento (hex) para líneas y encabezados de PDFs — editable en Premium. */
+  pdfColorHex?: string;
 }
+
+export const PDF_COLOR_PRESETS: Array<{ label: string; hex: string }> = [
+  { label: "Verde ObraPro", hex: "#4d7c0f" },
+  { label: "Esmeralda", hex: "#047857" },
+  { label: "Negro ejecutivo", hex: "#18181b" },
+  { label: "Azul ingeniería", hex: "#1d4ed8" },
+  { label: "Terracota", hex: "#b45309" },
+  { label: "Bordó clásico", hex: "#991b1b" },
+];
 
 export const DEFAULT_EMPRESA_PROFILE: EmpresaProfile = {
   nombreEmpresa: "Mi Constructora",
@@ -19,6 +30,7 @@ export const DEFAULT_EMPRESA_PROFILE: EmpresaProfile = {
   telefono: "",
   email: "",
   logoDataUrl: "",
+  pdfColorHex: "#4d7c0f",
 };
 
 const STORAGE_KEY = "obrasaas:empresa";
