@@ -11,6 +11,8 @@ export interface EmpresaProfile {
   logoDataUrl?: string;
   /** Color de acento (hex) para líneas y encabezados de PDFs — editable en Premium. */
   pdfColorHex?: string;
+  /** Altura del logo en el encabezado del PDF (en mm, 8 a 22). */
+  pdfLogoHeightMm?: number;
 }
 
 export const PDF_COLOR_PRESETS: Array<{ label: string; hex: string }> = [
@@ -31,6 +33,7 @@ export const DEFAULT_EMPRESA_PROFILE: EmpresaProfile = {
   email: "",
   logoDataUrl: "",
   pdfColorHex: "#4d7c0f",
+  pdfLogoHeightMm: 12,
 };
 
 const STORAGE_KEY = "obrasaas:empresa";

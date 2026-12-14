@@ -55,6 +55,7 @@ import {
   type ArchivoNube,
 } from "@/lib/cloud-sync";
 import { CloudStatusBar, portalRenewUrl } from "@/components/app/AuthGate";
+import { LogoEditorDialog } from "@/components/app/LogoEditorDialog";
 import { formatArsPrice, useLiveAppPricing } from "@/lib/live-pricing";
 import { ErrorLogButton } from "@/components/app/ErrorLogButton";
 import { downloadBlob, fmtMoney } from "@/lib/format";
@@ -79,6 +80,8 @@ function Configuracion() {
   const archivo = useRef<HTMLInputElement>(null);
   const pdfArchivo = useRef<HTMLInputElement>(null);
   const logoArchivo = useRef<HTMLInputElement>(null);
+  const [logoEditorOpen, setLogoEditorOpen] = useState(false);
+  const [logoEditorSource, setLogoEditorSource] = useState<string | null>(null);
   const [demo, setDemo] = useState(hayDemo(obras));
   const [backups, setBackups] = useState<ArchivoNube[]>([]);
   const [pdfs, setPdfs] = useState<ArchivoNube[]>([]);
@@ -94,27 +97,8 @@ function Configuracion() {
   const subirLogoEmpresa = (file: File) => {
     const reader = new FileReader();
     reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const maxW = 420;
-        const scale = img.naturalWidth > maxW ? maxW / img.naturalWidth : 1;
-        const w = Math.max(1, Math.round(img.naturalWidth * scale));
-        const h = Math.max(1, Math.round(img.naturalHeight * scale));
-        const canvas = document.createElement("canvas");
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, w, h);
-        ctx.drawImage(img, 0, 0, w, h);
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
-        setEmpresaForm((p) => ({ ...p, logoDataUrl: dataUrl }));
-        saveEmpresaProfile({ ...empresaForm, logoDataUrl: dataUrl });
-        toast.success("Logo de empresa guardado para tus PDFs.");
-      };
-      img.onerror = () => toast.error("No se pudo leer la imagen.");
-      img.src = String(reader.result);
+      setLogoEditorSource(String(reader.result));
+      setLogoEditorOpen(true);
     };
     reader.readAsDataURL(file);
   };
@@ -269,18 +253,31 @@ function Configuracion() {
                     {empresaForm.logoDataUrl ? "Cambiar logo" : "Subir logo"}
                   </Button>
                   {empresaForm.logoDataUrl && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        setEmpresaForm((p) => ({ ...p, logoDataUrl: "" }));
-                        saveEmpresaProfile({ ...empresaForm, logoDataUrl: "" });
-                        toast.success("Logo eliminado.");
-                      }}
-                    >
-                      Quitar
-                    </Button>
+                    <>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setLogoEditorSource(empresaForm.logoDataUrl ?? null);
+                          setLogoEditorOpen(true);
+                        }}
+                      >
+                        Ajustar / recortar
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setEmpresaForm((p) => ({ ...p, logoDataUrl: "" }));
+                          saveEmpresaProfile({ ...empresaForm, logoDataUrl: "" });
+                          toast.success("Logo eliminado.");
+                        }}
+                      >
+                        Quitar
+                      </Button>
+                    </>
                   )}
                   <input
                     ref={logoArchivo}
@@ -803,6 +800,19 @@ function Configuracion() {
           </li>
         </ul>
       </Panel>
+
+      <LogoEditorDialog
+        open={logoEditorOpen}
+        sourceDataUrl={logoEditorSource}
+        empresa={empresaForm}
+        onClose={() => setLogoEditorOpen(false)}
+        onSave={({ logoDataUrl, pdfLogoHeightMm }) => {
+          const next = { ...empresaForm, logoDataUrl, pdfLogoHeightMm };
+          setEmpresaForm(next);
+          saveEmpresaProfile(next);
+          toast.success("Logo y tamaño en PDF guardados.");
+        }}
+      />
     </div>
   );
 }

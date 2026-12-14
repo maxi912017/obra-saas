@@ -134,9 +134,11 @@ export async function pdfComputo({ obra, results, pedido, labor, tot, secciones,
     ? hexToRgb(empresa.pdfColorHex)
     : DEFAULT_ACCENT;
   const img = !isTrialMode ? await loadCustomLogo(empresa.logoDataUrl) : null;
+  const maxLogoH = Math.min(22, Math.max(8, Number(empresa.pdfLogoHeightMm ?? 12)));
   if (img) {
-    const ancho = Math.min(46, 12 * (img.w / img.h));
-    doc.addImage(img.data, "JPEG", MARGEN, y, ancho, ancho * (img.h / img.w));
+    const ancho = Math.min(60, maxLogoH * (img.w / img.h));
+    const alto = ancho * (img.h / img.w);
+    doc.addImage(img.data, "JPEG", MARGEN, y, ancho, alto);
   } else {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(13);
