@@ -22,6 +22,7 @@ import { PrintReport } from "@/components/app/PrintReport";
 import { CatalogoModal } from "@/components/app/CatalogoModal";
 import { PlanillaLocalesPanel } from "@/components/app/PlanillaLocalesPanel";
 import { PresupuestoPanel } from "@/components/app/PresupuestoPanel";
+import { CalculoRapidoPanel } from "@/components/app/CalculoRapidoPanel";
 import { MiniCalcDimensional } from "@/components/app/MiniCalcDimensional";
 import { QtyStepperInput } from "@/components/app/QtyStepperInput";
 import { blankObra, newId, parseProyecto, updateSettings, upsertObra, useAppState, type Obra } from "@/lib/obras-store";
@@ -315,7 +316,7 @@ function Calculadora() {
         <p className="text-xs text-muted-foreground">
           {pedido.length === 0 && extras.length === 0
             ? "“Compartir pedido” está desactivado porque todavía no hay nada que pedir: cargá cantidades en el analítico, usá el rápido por m² o agregá una línea suelta."
-            : "“Descargar PDF” baja el archivo al equipo y “Guardar PDF en nube” lo archiva en Supabase Storage. “Guardar proyecto” sincroniza los datos en la nube."}
+            : "“Descargar PDF” baja el archivo al equipo y “Guardar PDF en nube” lo archiva en tu nube privada. “Guardar proyecto” sincroniza los datos en la nube."}
         </p>
 
         <section className="grid gap-4 rounded-xl border bg-card p-4 shadow-card md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
@@ -348,14 +349,19 @@ function Calculadora() {
         <Settings />
         <UocraReference />
 
-        <Tabs defaultValue="analitico">
+        <Tabs defaultValue="rapido">
           <TabsList className="h-auto w-full flex-wrap justify-start">
-            <TabsTrigger value="analitico">1 · Analítico</TabsTrigger>
-            <TabsTrigger value="parametrico">2 · Rápido por m²</TabsTrigger>
-            <TabsTrigger value="pedido">3 · Pedido de corralón</TabsTrigger>
-            <TabsTrigger value="mano">4 · Mano de obra y costos</TabsTrigger>
-            <TabsTrigger value="presupuesto">5 · Presupuesto (opcional)</TabsTrigger>
+            <TabsTrigger value="rapido">1 · Cálculo rápido</TabsTrigger>
+            <TabsTrigger value="analitico">2 · Cómputo completo</TabsTrigger>
+            <TabsTrigger value="parametrico">3 · Rápido por m²</TabsTrigger>
+            <TabsTrigger value="pedido">4 · Pedido de corralón</TabsTrigger>
+            <TabsTrigger value="mano">5 · Mano de obra y costos</TabsTrigger>
+            <TabsTrigger value="presupuesto">6 · Presupuesto comercial</TabsTrigger>
           </TabsList>
+
+          <TabsContent value="rapido" className="mt-4">
+            <CalculoRapidoPanel settings={settings} onApplyPatch={patchCantidades} />
+          </TabsContent>
 
           <TabsContent value="analitico" className="mt-4 space-y-3">
             <PlanillaLocalesPanel obraId={draft.id} onApplyPatch={patchCantidades} />
