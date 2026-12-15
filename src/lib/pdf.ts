@@ -361,7 +361,7 @@ export async function pdfComputo({ obra, results, pedido, labor, tot, secciones,
       ...(resumen.precioPorM2 > 0 ? [["Precio estimado por m²", `${fmtMoney(resumen.precioPorM2)} / m²`] as [string, string]] : []),
     ];
     tabla(
-      "Cierre de presupuesto (Chandías Cap. 20.1)",
+      "Cierre de presupuesto",
       ["Concepto", "Importe"],
       filasPresupuesto.map(([c, v]) => [txt(c), txt(v)]),
     );

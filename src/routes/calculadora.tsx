@@ -285,7 +285,7 @@ function Calculadora() {
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.25em] text-primary">Cómputo métrico</p>
             <h1 className="font-display text-3xl font-bold sm:text-4xl">Calculadora de materiales</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Coeficientes de la planilla de M.M.O. Alexis Ruiz + ref. Chandías · {TAREAS.length} tareas en {Object.keys(RUBROS).length} rubros.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Cómputo de materiales, mano de obra y presupuestos para tu obra.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button onClick={save} className="h-11 md:h-9"><Save className="h-4 w-4" /> Guardar proyecto para continuar más tarde{dirty ? " *" : ""}</Button>
@@ -536,7 +536,7 @@ function Settings() {
           <div>
             <h2 className="text-base font-bold">Parámetros de cómputo</h2>
             <p className="text-xs text-muted-foreground">
-              {settings.desperdicioDiferenciado ? "Desp. diferenciado (Chandías)" : `Desperdicio ${settings.desperdicio}%`} · Bolsa {settings.bolsaCemento} kg · Barra {settings.barraHierro} m
+              {settings.desperdicioDiferenciado ? "Desp. diferenciado por material" : `Desperdicio ${settings.desperdicio}%`} · Bolsa {settings.bolsaCemento} kg · Barra {settings.barraHierro} m
             </p>
           </div>
           <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
@@ -568,7 +568,7 @@ function Settings() {
               onCheckedChange={(v) => updateSettings({ desperdicioDiferenciado: v === true })}
             />
             <span>
-              Usar desperdicio diferenciado por material (ref. Chandías: cemento 3%, áridos 5–6%, ladrillos 5–6%, acero 6–7%, cerámicos 7–8%, mallas/nylon 10%).
+              Usar desperdicio diferenciado por material (cemento 3%, áridos 5–6%, ladrillos 5–6%, acero 6–7%, cerámicos 7–8%, mallas/nylon 10%).
             </span>
           </label>
         </CollapsibleContent>
@@ -1569,7 +1569,7 @@ function AuditoriaPanel({ results, superficie }: { results: ReturnType<typeof ca
   ];
   return (
     <div className="rounded-xl border bg-card p-4 shadow-card">
-      <h2 className="text-sm font-bold">Auditoría rápida y volumen de flete (ref. Chandías Ap. III.b / Cap. 23.b)</h2>
+      <h2 className="text-sm font-bold">Auditoría rápida y volumen de flete</h2>
       <p className="mt-0.5 text-xs text-muted-foreground">
         {superficie > 0
           ? `Indicadores calculados sobre ${fmtNum(superficie)} m² de la obra.`

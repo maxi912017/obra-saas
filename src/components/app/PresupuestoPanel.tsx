@@ -117,7 +117,7 @@ export function PresupuestoPanel({
     <div className="space-y-4">
       <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-card lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h2 className="font-display text-lg font-bold">Presupuesto comercial (opcional · Chandías Cap. 20.1)</h2>
+          <h2 className="font-display text-lg font-bold">Presupuesto comercial</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
             Módulo aparte para cotizar al cliente sin alterar el cómputo técnico ni el pedido de corralón. Elegí si presupuestás trabajo completo o solo mano de obra.
           </p>
@@ -277,7 +277,7 @@ export function PresupuestoPanel({
           </div>
 
           <div className="rounded-xl border bg-card p-4 shadow-card">
-            <h3 className="text-sm font-bold">Parámetros del precio final (Chandías Cap. 20.1, págs. 333–353)</h3>
+            <h3 className="text-sm font-bold">Parámetros del precio final</h3>
             <p className="mt-0.5 text-xs text-muted-foreground">
               Beneficio, eventualidad, imprevistos y seguridad se aplican sobre el costo directo + gastos generales.
             </p>

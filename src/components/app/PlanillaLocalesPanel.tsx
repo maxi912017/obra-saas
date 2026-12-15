@@ -131,7 +131,7 @@ export function PlanillaLocalesPanel({ obraId, onApplyPatch }: Props) {
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <LayoutGrid className="h-4 w-4 text-primary" />
-            <h2 className="text-base font-bold">Planilla de locales (Chandías Ap. III.a)</h2>
+            <h2 className="text-base font-bold">Planilla de locales</h2>
           </div>
           <p className="text-xs text-muted-foreground">
             {locales.length > 0
