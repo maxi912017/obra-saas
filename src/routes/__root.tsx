@@ -25,6 +25,7 @@ import { isSupabaseConfigured } from "../lib/supabase";
 import { AuthGate, LicenseBadge, TrialBanner } from "@/components/app/AuthGate";
 import { InstallAppButton } from "@/components/app/InstallAppButton";
 import { PrivacyToggle } from "@/components/app/PrivacyToggle";
+import { UserMenu } from "@/components/app/UserMenu";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app/AppSidebar";
@@ -192,6 +193,7 @@ function RootComponent() {
                   <LicenseBadge />
                   <PrivacyToggle />
                   <ThemeToggle />
+                  <UserMenu />
                 </div>
               </header>
               <TrialBanner />
