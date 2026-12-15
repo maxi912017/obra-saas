@@ -10,6 +10,8 @@ import {
   MessageCircle,
   PaintBucket,
   PlusCircle,
+  Send,
+  Sparkles,
   Square,
   Wrench,
 } from "lucide-react";
@@ -24,15 +26,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  calcAll,
-  consolidate,
-  type CalcSettings,
-  type Cantidades,
-  type ConsolidatedLine,
-} from "@/lib/computo/calc";
+import { calcAll, consolidate, type CalcSettings, type Cantidades } from "@/lib/computo/calc";
 import { MATERIALES } from "@/lib/computo/data";
 import { fmtNum } from "@/lib/format";
+import {
+  abrirEnGemini,
+  buildGeminiPrompt,
+  formatCompraCorralon,
+  responderConsultaObra,
+  type RecetaMezcla,
+  type RespuestaAsistente,
+} from "@/lib/obra-assistant";
 
 type TipoRapido =
   | "pared"
@@ -62,11 +66,12 @@ const CARDS: CardMeta[] = [
   { id: "pintura", titulo: "Pintura", desc: "Látex interior / exterior", icon: PaintBucket },
 ];
 
-interface RecetaMezcla {
-  titulo: string;
-  proporcion: string;
-  indicacion: string;
-}
+const EJEMPLOS_CONSULTA = [
+  "Pared de 8 x 2,60 con ladrillo hueco del 12 y encadenado",
+  "Revoque exterior de 12 x 3 con 1 puerta",
+  "Platea de 6 x 10",
+  "Carpeta hidrófuga de 4 x 5",
+];
 
 function getRecetas(
   tipo: TipoRapido,
@@ -119,7 +124,8 @@ function getRecetas(
       recetas.push({
         titulo: "Azotado hidrófugo (1ª capa)",
         proporcion: "1 cemento : 3 arena + hidrófugo en el agua (1:10)",
-        indicacion: "Mojá la pared antes de aplicar y dejá textura áspera para que agarre el grueso.",
+        indicacion:
+          "Mojá la pared antes de aplicar y dejá textura áspera para que agarre el grueso.",
       });
     }
     if (variante !== "fino_int") {
@@ -143,13 +149,15 @@ function getRecetas(
         variante === "carpeta_hidrofuga"
           ? "1 cemento : 3 arena + hidrófugo en el agua (1:10)"
           : "1 cemento : 3 a 4 arena gruesa",
-      indicacion: "Dejá espesor mínimo de 2–3 cm, regleá parejo y mantené húmeda 48 h para que no fisure.",
+      indicacion:
+        "Dejá espesor mínimo de 2–3 cm, regleá parejo y mantené húmeda 48 h para que no fisure.",
     });
   } else if (tipo === "encadenado") {
     recetas.push({
       titulo: "Hormigón estructural (1:3:3)",
       proporcion: "1 cemento : 3 arena gruesa : 3 piedra partida",
-      indicacion: "Armá estribos bien atados con alambre recocido y respetá el recubrimiento de madera/separadores.",
+      indicacion:
+        "Armá estribos bien atados con alambre recocido y respetá el recubrimiento de separadores.",
     });
   } else if (tipo === "piso") {
     recetas.push({
@@ -166,79 +174,6 @@ function parsePos(val: string): number {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
-/** Formatea cantidades con redondeo real de corralón, singular/plural y unidades sin ambigüedad. */
-function formatCompraCorralon(item: ConsolidatedLine): string {
-  const { key, base, comercial } = item;
-  const qty = comercial.cantidad;
-  const unit = comercial.unidad;
-
-  // Áridos a granel: redondear hacia arriba a bolsones de 500 kg (0,5 t) o 1.000 kg (1 t)
-  if (key === "arena_gruesa" || key === "arena_fina" || key === "piedra") {
-    const bolsones500 = Math.max(1, Math.ceil(base / 500));
-    const totalKg = bolsones500 * 500;
-    if (bolsones500 % 2 === 0) {
-      const ton = bolsones500 / 2;
-      return ton === 1 ? "1 bolsón 1.000 kg (1 t)" : `${ton} bolsones 1.000 kg (${ton} t)`;
-    }
-    return bolsones500 === 1
-      ? "1 bolsón 500 kg"
-      : `${bolsones500} bolsones 500 kg (${fmtNum(totalKg / 1000, 1)} t)`;
-  }
-
-  // Clavos Punta París: bolsas de 1 kg (mínimo 1 bolsa)
-  if (key === "clavos") {
-    const bolsas = Math.max(1, Math.ceil(base));
-    return bolsas === 1 ? "1 bolsa 1 kg" : `${bolsas} bolsas 1 kg`;
-  }
-
-  // Alambre: redondear hacia arriba a múltiplos de 0,5 kg
-  if (key === "alambre" || key === "alambre_recocido") {
-    const medioKg = Math.max(1, Math.ceil(base * 2));
-    const kg = medioKg / 2;
-    return `${fmtNum(kg, kg % 1 === 0 ? 0 : 1)} kg`;
-  }
-
-  // Hidrófugo: redondear hacia arriba a kg enteros
-  if (key === "hidrofugo") {
-    return `${Math.max(1, Math.ceil(base))} kg`;
-  }
-
-  // Unidades discretas (ladrillos, cerámicos, cajas, artefactos, etc.): siempre hacia arriba
-  if (unit === "u") {
-    return `${Math.ceil(qty)} u`;
-  }
-
-  // Tablas de encofrado: mostrar en m² (unidad más usada en Argentina)
-  if (key === "tablas" || unit === "p²") {
-    const m2 = Math.ceil(base * 10) / 10;
-    return `${fmtNum(m2, m2 % 1 === 0 ? 0 : 1)} m²`;
-  }
-
-  // Metros lineales: evitar "ml" para no confundir con mililitros
-  if (unit === "ml") {
-    return `${fmtNum(Math.ceil(qty * 10) / 10, qty % 1 === 0 ? 0 : 1)} metros lineales`;
-  }
-
-  // Singular / plural en bolsas, barras, paneles, rollos, tirantes
-  if (unit.startsWith("bolsas ")) {
-    const rest = unit.slice("bolsas ".length);
-    const n = Math.ceil(qty);
-    return `${n} ${n === 1 ? "bolsa" : "bolsas"} ${rest}`;
-  }
-  if (unit.startsWith("barras ")) {
-    const rest = unit.slice("barras ".length);
-    const n = Math.ceil(qty);
-    return `${n} ${n === 1 ? "barra" : "barras"} ${rest}`;
-  }
-  if (unit === "paneles") {
-    const n = Math.ceil(qty);
-    return `${n} ${n === 1 ? "panel" : "paneles"}`;
-  }
-
-  const rounded = Math.ceil(qty * 10) / 10;
-  return `${fmtNum(rounded, rounded % 1 === 0 ? 0 : 1)} ${unit}`;
-}
-
 export function CalculoRapidoPanel({
   settings,
   onApplyPatch,
@@ -246,6 +181,9 @@ export function CalculoRapidoPanel({
   settings: CalcSettings;
   onApplyPatch: (patch: Cantidades) => void;
 }) {
+  const [consulta, setConsulta] = useState("");
+  const [respuesta, setRespuesta] = useState<RespuestaAsistente | null>(null);
+
   const [tipo, setTipo] = useState<TipoRapido>("pared");
   const [variante, setVariante] = useState<string>("mamp_cer_12_noport");
   const [largo, setLargo] = useState<string>("8");
@@ -253,6 +191,17 @@ export function CalculoRapidoPanel({
   const [descuentoM2, setDescuentoM2] = useState<string>("0");
   const [incluirHidrofugo, setIncluirHidrofugo] = useState(false);
   const [incluirEncadenado, setIncluirEncadenado] = useState(false);
+
+  const enviarConsulta = (texto: string) => {
+    const res = responderConsultaObra(texto, settings);
+    if (!res) {
+      toast.error(
+        "No reconocí la tarea. Probá escribir ej. “pared de 8 x 2,60”, “platea de 6 x 10” o “revoque exterior”.",
+      );
+      return;
+    }
+    setRespuesta(res);
+  };
 
   const seleccionarTipo = (next: TipoRapido) => {
     setTipo(next);
@@ -323,26 +272,30 @@ export function CalculoRapidoPanel({
   const horasAy = resultados.reduce((s, r) => s + r.horasAyudante, 0);
   const recetas = getRecetas(tipo, variante, incluirHidrofugo, incluirEncadenado);
 
-  const compartirWhatsapp = () => {
-    if (pedido.length === 0) return;
-    const card = CARDS.find((c) => c.id === tipo);
+  const compartirWhatsapp = (data: {
+    titulo: string;
+    resumen: string;
+    items: typeof pedido;
+    mezclas: RecetaMezcla[];
+    hOf: number;
+    hAy: number;
+  }) => {
+    if (data.items.length === 0) return;
     const lineas = [
-      `*Cálculo rápido — ${card?.titulo ?? tipo}*`,
-      tipo === "encadenado"
-        ? `Longitud: ${fmtNum(l, 2)} metros lineales`
-        : `Medidas: ${fmtNum(l, 2)} × ${fmtNum(h, 2)} m${desc > 0 ? ` (−${fmtNum(desc, 2)} m²)` : ""} = ${fmtNum(medidaBase, 2)} m²`,
+      `*Cálculo rápido — ${data.titulo}*`,
+      `Medidas: ${data.resumen}`,
       "",
       "*Materiales estimados para comprar:*",
-      ...pedido.map((it) => `• ${MATERIALES[it.key].nombre}: ${formatCompraCorralon(it)}`),
-      ...(recetas.length > 0
+      ...data.items.map((it) => `• ${MATERIALES[it.key].nombre}: ${formatCompraCorralon(it)}`),
+      ...(data.mezclas.length > 0
         ? [
             "",
             "*Cómo preparar la mezcla:*",
-            ...recetas.map((r) => `• ${r.titulo}: ${r.proporcion}`),
+            ...data.mezclas.map((r) => `• ${r.titulo}: ${r.proporcion}`),
           ]
         : []),
       "",
-      `Mano de obra estimada: ${fmtNum(horasOf, 1)} h oficial · ${fmtNum(horasAy, 1)} h ayudante`,
+      `Mano de obra estimada: ${fmtNum(data.hOf, 1)} h oficial · ${fmtNum(data.hAy, 1)} h ayudante`,
     ];
     window.open(
       `https://wa.me/?text=${encodeURIComponent(lineas.join("\n"))}`,
@@ -351,8 +304,170 @@ export function CalculoRapidoPanel({
     );
   };
 
+  const consultarEnGemini = async (data: {
+    titulo: string;
+    resumen: string;
+    items: typeof pedido;
+    mezclas: RecetaMezcla[];
+    hOf: number;
+    hAy: number;
+  }) => {
+    const prompt = buildGeminiPrompt({
+      titulo: data.titulo,
+      resumenMedidas: data.resumen,
+      pedido: data.items,
+      recetas: data.mezclas,
+      horasOficial: data.hOf,
+      horasAyudante: data.hAy,
+    });
+    await abrirEnGemini(prompt);
+    toast.success("Consulta copiada. Pegala en Gemini para ampliar la respuesta.");
+  };
+
+  const cardActual = CARDS.find((c) => c.id === tipo);
+  const resumenActual =
+    tipo === "encadenado"
+      ? `${fmtNum(l, 2)} metros lineales`
+      : `${fmtNum(l, 2)} × ${fmtNum(h, 2)} m${desc > 0 ? ` (−${fmtNum(desc, 2)} m²)` : ""} = ${fmtNum(medidaBase, 2)} m²`;
+
   return (
     <div className="space-y-4">
+      <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 shadow-card">
+        <div className="flex items-center gap-2">
+          <Sparkles className="h-4 w-4 text-primary" />
+          <h2 className="text-base font-bold">Asistente de obra (instantáneo y sin costo)</h2>
+        </div>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Escribí qué necesitás calcular y el asistente consulta las tablas técnicas internas de la
+          app para devolverte materiales, mezclas en baldes y mano de obra al instante.
+        </p>
+
+        <form
+          className="mt-3 flex flex-col gap-2 sm:flex-row"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            enviarConsulta(consulta);
+          }}
+        >
+          <Input
+            value={consulta}
+            onChange={(ev) => setConsulta(ev.target.value)}
+            placeholder="Ej: Quiero levantar una pared de 8 x 2,60 con ladrillo hueco del 12 y encadenado"
+            className="bg-background"
+          />
+          <Button type="submit" className="shrink-0">
+            <Send className="h-4 w-4" /> Calcular
+          </Button>
+        </form>
+
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {EJEMPLOS_CONSULTA.map((ej) => (
+            <button
+              key={ej}
+              type="button"
+              onClick={() => {
+                setConsulta(ej);
+                enviarConsulta(ej);
+              }}
+              className="rounded-full border bg-background px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+            >
+              {ej}
+            </button>
+          ))}
+        </div>
+
+        {respuesta && (
+          <div className="mt-3 space-y-3 rounded-xl border bg-background p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold">{respuesta.titulo}</h3>
+                <p className="text-xs text-muted-foreground">{respuesta.resumenMedidas}</p>
+                {respuesta.aviso && (
+                  <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">
+                    {respuesta.aviso}
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    void consultarEnGemini({
+                      titulo: respuesta.titulo,
+                      resumen: respuesta.resumenMedidas,
+                      items: respuesta.pedido,
+                      mezclas: respuesta.recetas,
+                      hOf: respuesta.horasOficial,
+                      hAy: respuesta.horasAyudante,
+                    })
+                  }
+                >
+                  <Sparkles className="h-3.5 w-3.5" /> Consultar en Gemini
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    compartirWhatsapp({
+                      titulo: respuesta.titulo,
+                      resumen: respuesta.resumenMedidas,
+                      items: respuesta.pedido,
+                      mezclas: respuesta.recetas,
+                      hOf: respuesta.horasOficial,
+                      hAy: respuesta.horasAyudante,
+                    })
+                  }
+                >
+                  <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    onApplyPatch(respuesta.patch);
+                    toast.success("Cargado en el cómputo completo.");
+                  }}
+                >
+                  <PlusCircle className="h-3.5 w-3.5" /> Cargar
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {respuesta.pedido.map((it) => (
+                <div
+                  key={it.key}
+                  className="flex items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-xs"
+                >
+                  <span className="truncate font-medium">{MATERIALES[it.key].nombre}</span>
+                  <span className="shrink-0 font-bold tabular text-primary">
+                    {formatCompraCorralon(it)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {respuesta.recetas.length > 0 && (
+              <div className="space-y-1.5 rounded-lg border bg-muted/30 p-2.5 text-xs">
+                <p className="flex items-center gap-1 font-bold text-primary">
+                  <Droplets className="h-3.5 w-3.5" /> Mezcla en baldes
+                </p>
+                {respuesta.recetas.map((r) => (
+                  <p key={r.titulo}>
+                    <b>{r.titulo}:</b> {r.proporcion}
+                  </p>
+                ))}
+              </div>
+            )}
+
+            <p className="text-[11px] text-muted-foreground">
+              Mano de obra estimada: <b>{fmtNum(respuesta.horasOficial, 1)} h</b> oficial ·{" "}
+              <b>{fmtNum(respuesta.horasAyudante, 1)} h</b> ayudante.
+            </p>
+          </div>
+        )}
+      </div>
+
       <div className="rounded-xl border bg-card p-4 shadow-card">
         <h2 className="text-base font-bold">¿Qué vas a hacer?</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">
@@ -540,7 +655,33 @@ export function CalculoRapidoPanel({
                   size="sm"
                   variant="outline"
                   disabled={pedido.length === 0}
-                  onClick={compartirWhatsapp}
+                  onClick={() =>
+                    void consultarEnGemini({
+                      titulo: cardActual?.titulo ?? tipo,
+                      resumen: resumenActual,
+                      items: pedido,
+                      mezclas: recetas,
+                      hOf: horasOf,
+                      hAy: horasAy,
+                    })
+                  }
+                >
+                  <Sparkles className="h-3.5 w-3.5" /> Consultar en Gemini
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={pedido.length === 0}
+                  onClick={() =>
+                    compartirWhatsapp({
+                      titulo: cardActual?.titulo ?? tipo,
+                      resumen: resumenActual,
+                      items: pedido,
+                      mezclas: recetas,
+                      hOf: horasOf,
+                      hAy: horasAy,
+                    })
+                  }
                 >
                   <MessageCircle className="h-3.5 w-3.5" /> Compartir por WhatsApp
                 </Button>
