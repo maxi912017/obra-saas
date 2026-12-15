@@ -29,6 +29,7 @@ import {
   consolidate,
   type CalcSettings,
   type Cantidades,
+  type ConsolidatedLine,
 } from "@/lib/computo/calc";
 import { MATERIALES } from "@/lib/computo/data";
 import { fmtNum } from "@/lib/format";
@@ -165,6 +166,78 @@ function parsePos(val: string): number {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
+/** Formatea cantidades con redondeo real de corralón, singular/plural y unidades sin ambigüedad. */
+function formatCompraCorralon(item: ConsolidatedLine): string {
+  const { key, base, comercial } = item;
+  const qty = comercial.cantidad;
+  const unit = comercial.unidad;
+
+  // Áridos a granel: redondear hacia arriba a bolsones de 500 kg (0,5 t) o 1.000 kg (1 t)
+  if (key === "arena_gruesa" || key === "arena_fina" || key === "piedra") {
+    const bolsones500 = Math.max(1, Math.ceil(base / 500));
+    const totalKg = bolsones500 * 500;
+    if (bolsones500 % 2 === 0) {
+      const ton = bolsones500 / 2;
+      return ton === 1 ? "1 bolsón 1.000 kg (1 t)" : `${ton} bolsones 1.000 kg (${ton} t)`;
+    }
+    return bolsones500 === 1
+      ? "1 bolsón 500 kg"
+      : `${bolsones500} bolsones 500 kg (${fmtNum(totalKg / 1000, 1)} t)`;
+  }
+
+  // Clavos Punta París: bolsas de 1 kg (mínimo 1 bolsa)
+  if (key === "clavos") {
+    const bolsas = Math.max(1, Math.ceil(base));
+    return bolsas === 1 ? "1 bolsa 1 kg" : `${bolsas} bolsas 1 kg`;
+  }
+
+  // Alambre: redondear hacia arriba a múltiplos de 0,5 kg
+  if (key === "alambre" || key === "alambre_recocido") {
+    const medioKg = Math.max(1, Math.ceil(base * 2));
+    const kg = medioKg / 2;
+    return `${fmtNum(kg, kg % 1 === 0 ? 0 : 1)} kg`;
+  }
+
+  // Hidrófugo: redondear hacia arriba a kg enteros
+  if (key === "hidrofugo") {
+    return `${Math.max(1, Math.ceil(base))} kg`;
+  }
+
+  // Unidades discretas (ladrillos, cerámicos, cajas, artefactos, etc.): siempre hacia arriba
+  if (unit === "u") {
+    return `${Math.ceil(qty)} u`;
+  }
+
+  // Tablas de encofrado: aclarar que p² son pies cuadrados de madera
+  if (unit === "p²") {
+    return `${Math.ceil(qty)} pies² madera`;
+  }
+
+  // Metros lineales: evitar "ml" para no confundir con mililitros
+  if (unit === "ml") {
+    return `${fmtNum(Math.ceil(qty * 10) / 10, qty % 1 === 0 ? 0 : 1)} metros lineales`;
+  }
+
+  // Singular / plural en bolsas, barras, paneles, rollos, tirantes
+  if (unit.startsWith("bolsas ")) {
+    const rest = unit.slice("bolsas ".length);
+    const n = Math.ceil(qty);
+    return `${n} ${n === 1 ? "bolsa" : "bolsas"} ${rest}`;
+  }
+  if (unit.startsWith("barras ")) {
+    const rest = unit.slice("barras ".length);
+    const n = Math.ceil(qty);
+    return `${n} ${n === 1 ? "barra" : "barras"} ${rest}`;
+  }
+  if (unit === "paneles") {
+    const n = Math.ceil(qty);
+    return `${n} ${n === 1 ? "panel" : "paneles"}`;
+  }
+
+  const rounded = Math.ceil(qty * 10) / 10;
+  return `${fmtNum(rounded, rounded % 1 === 0 ? 0 : 1)} ${unit}`;
+}
+
 export function CalculoRapidoPanel({
   settings,
   onApplyPatch,
@@ -255,14 +328,11 @@ export function CalculoRapidoPanel({
     const lineas = [
       `*Cálculo rápido — ${card?.titulo ?? tipo}*`,
       tipo === "encadenado"
-        ? `Longitud: ${fmtNum(l, 2)} ml`
+        ? `Longitud: ${fmtNum(l, 2)} metros lineales`
         : `Medidas: ${fmtNum(l, 2)} × ${fmtNum(h, 2)} m${desc > 0 ? ` (−${fmtNum(desc, 2)} m²)` : ""} = ${fmtNum(medidaBase, 2)} m²`,
       "",
       "*Materiales estimados para comprar:*",
-      ...pedido.map((it) => {
-        const cant = fmtNum(it.comercial.cantidad, it.comercial.cantidad % 1 === 0 ? 0 : 2);
-        return `• ${MATERIALES[it.key].nombre}: ${cant} ${it.comercial.unidad}`;
-      }),
+      ...pedido.map((it) => `• ${MATERIALES[it.key].nombre}: ${formatCompraCorralon(it)}`),
       ...(recetas.length > 0
         ? [
             "",
@@ -386,7 +456,7 @@ export function CalculoRapidoPanel({
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">
               <Label htmlFor="qr-largo">
-                {tipo === "encadenado" ? "Metros lineales (ml)" : "Largo / Ancho (m)"}
+                {tipo === "encadenado" ? "Metros lineales" : "Largo / Ancho (m)"}
               </Label>
               <Input
                 id="qr-largo"
@@ -447,7 +517,7 @@ export function CalculoRapidoPanel({
                   checked={incluirEncadenado}
                   onCheckedChange={(v) => setIncluirEncadenado(v === true)}
                 />
-                <span>Sumar viga de encadenado superior ({fmtNum(l, 1)} ml)</span>
+                <span>Sumar viga de encadenado superior ({fmtNum(l, 1)} m lineales)</span>
               </label>
             </div>
           )}
@@ -455,7 +525,7 @@ export function CalculoRapidoPanel({
           <div className="rounded-lg border bg-muted/40 p-3 text-center">
             <span className="text-xs text-muted-foreground">Total a calcular</span>
             <p className="text-2xl font-extrabold tabular text-primary">
-              {fmtNum(medidaBase, 2)} {tipo === "encadenado" ? "ml" : "m²"}
+              {fmtNum(medidaBase, 2)} {tipo === "encadenado" ? "m lineales" : "m²"}
             </p>
           </div>
         </div>
@@ -500,8 +570,7 @@ export function CalculoRapidoPanel({
                     >
                       <span className="truncate font-medium">{MATERIALES[item.key].nombre}</span>
                       <span className="shrink-0 font-bold tabular text-primary">
-                        {fmtNum(item.comercial.cantidad, item.comercial.cantidad % 1 === 0 ? 0 : 2)}{" "}
-                        {item.comercial.unidad}
+                        {formatCompraCorralon(item)}
                       </span>
                     </div>
                   ))}

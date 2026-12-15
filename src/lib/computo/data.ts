@@ -154,7 +154,7 @@ export const MATERIALES: Record<MaterialKey, MaterialDef> = {
   madera_p2: { nombre: "Madera (pino / álamo)", unidad: "p²", comercial: { kind: "unidad" }, desperdicioDefault: 12 },
   alambre: { nombre: "Alambre", unidad: "kg", comercial: { kind: "unidad" }, marca: "Acindar", desperdicioDefault: 8 },
   alambre_recocido: { nombre: "Alambre recocido", unidad: "kg", comercial: { kind: "unidad" }, marca: "Acindar", desperdicioDefault: 5 },
-  clavos: { nombre: "Clavos p.p.", unidad: "kg", comercial: { kind: "unidad" }, desperdicioDefault: 10 },
+  clavos: { nombre: "Clavos Punta París", unidad: "kg", comercial: { kind: "unidad" }, desperdicioDefault: 10 },
   separadores: { nombre: "Separadores plásticos (ravioles)", unidad: "u", comercial: { kind: "unidad" }, desperdicioDefault: 5 },
   viguetas: { nombre: "Viguetas", unidad: "u", comercial: { kind: "unidad" }, marca: "Tensolite", desperdicioDefault: 2 },
   plastes: { nombre: "Plastes 12x25x50", unidad: "u", comercial: { kind: "unidad" }, desperdicioDefault: 6 },
