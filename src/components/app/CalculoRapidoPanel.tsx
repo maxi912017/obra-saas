@@ -208,9 +208,10 @@ function formatCompraCorralon(item: ConsolidatedLine): string {
     return `${Math.ceil(qty)} u`;
   }
 
-  // Tablas de encofrado: aclarar que p² son pies cuadrados de madera
-  if (unit === "p²") {
-    return `${Math.ceil(qty)} pies² madera`;
+  // Tablas de encofrado: mostrar en m² (unidad más usada en Argentina)
+  if (key === "tablas" || unit === "p²") {
+    const m2 = Math.ceil(base * 10) / 10;
+    return `${fmtNum(m2, m2 % 1 === 0 ? 0 : 1)} m²`;
   }
 
   // Metros lineales: evitar "ml" para no confundir con mililitros
