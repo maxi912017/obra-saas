@@ -3,11 +3,11 @@ import { toast } from "sonner";
 import {
   BrickWall,
   Columns3,
-  Copy,
   Droplets,
   Grid2x2,
   Home,
   Layers,
+  MessageCircle,
   PaintBucket,
   PlusCircle,
   Square,
@@ -249,7 +249,7 @@ export function CalculoRapidoPanel({
   const horasAy = resultados.reduce((s, r) => s + r.horasAyudante, 0);
   const recetas = getRecetas(tipo, variante, incluirHidrofugo, incluirEncadenado);
 
-  const copiarWhatsapp = async () => {
+  const compartirWhatsapp = () => {
     if (pedido.length === 0) return;
     const card = CARDS.find((c) => c.id === tipo);
     const lineas = [
@@ -273,12 +273,11 @@ export function CalculoRapidoPanel({
       "",
       `Mano de obra estimada: ${fmtNum(horasOf, 1)} h oficial · ${fmtNum(horasAy, 1)} h ayudante`,
     ];
-    try {
-      await navigator.clipboard.writeText(lineas.join("\n"));
-      toast.success("Lista copiada para pegar en WhatsApp.");
-    } catch {
-      toast.error("No se pudo copiar al portapapeles.");
-    }
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(lineas.join("\n"))}`,
+      "_blank",
+      "noopener,noreferrer",
+    );
   };
 
   return (
@@ -470,9 +469,9 @@ export function CalculoRapidoPanel({
                   size="sm"
                   variant="outline"
                   disabled={pedido.length === 0}
-                  onClick={() => void copiarWhatsapp()}
+                  onClick={compartirWhatsapp}
                 >
-                  <Copy className="h-3.5 w-3.5" /> Copiar para WhatsApp
+                  <MessageCircle className="h-3.5 w-3.5" /> Compartir por WhatsApp
                 </Button>
                 <Button
                   size="sm"
