@@ -22,6 +22,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useEmpresaProfile } from "@/lib/empresa-profile";
+import { ErrorLogButton } from "./ErrorLogButton";
 
 const secciones = [
   { title: "Inicio y Agenda", url: "/", icon: LayoutDashboard },
@@ -110,6 +111,9 @@ export function AppSidebar() {
       <SidebarFooter className="border-t border-sidebar-border">
         {!collapsed ? (
           <div className="space-y-2 px-2 py-1.5 text-[11px] leading-tight text-sidebar-foreground/65">
+            <p className="text-[10px] leading-snug text-sidebar-foreground/60">
+              Para sugerencias de funciones, mejoras y soporte técnico directo:
+            </p>
             <div className="flex flex-wrap items-center gap-1.5">
               <a
                 href={SOPORTE_WA_URL}
@@ -128,6 +132,7 @@ export function AppSidebar() {
                 <Mail className="h-3 w-3" /> Mail
               </a>
             </div>
+            <ErrorLogButton sidebar />
             <div>
               <div className="truncate font-semibold text-sidebar-foreground/90">
                 {linea1 || "ObraPro"}
@@ -161,6 +166,7 @@ export function AppSidebar() {
             >
               <Mail className="h-3.5 w-3.5" />
             </a>
+            <ErrorLogButton sidebar compact />
           </div>
         )}
       </SidebarFooter>

@@ -16,7 +16,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { useCloudStatus } from "@/lib/cloud-sync";
 import { buildWhatsAppErrorUrl, clearErrorLog, useErrorLog } from "@/lib/error-log";
 
-export function ErrorLogButton({ compact = false }: { compact?: boolean }) {
+export function ErrorLogButton({
+  compact = false,
+  sidebar = false,
+}: {
+  compact?: boolean;
+  sidebar?: boolean;
+}) {
   const logs = useErrorLog();
   const cloud = useCloudStatus();
   const [open, setOpen] = useState(false);
@@ -47,25 +53,45 @@ export function ErrorLogButton({ compact = false }: { compact?: boolean }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          size={compact ? "icon" : "sm"}
-          className={
-            compact
-              ? "relative h-8 w-8"
-              : "relative h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
-          }
-          title="Registro de errores y soporte por WhatsApp"
-        >
-          <Bug className="h-3.5 w-3.5" />
-          {!compact && <span className="hidden sm:inline">Log</span>}
-          {logs.length > 0 && (
-            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
-              {logs.length > 9 ? "9+" : logs.length}
-            </span>
-          )}
-        </Button>
+        {sidebar ? (
+          <button
+            type="button"
+            className={
+              compact
+                ? "relative grid h-7 w-7 place-items-center rounded-md text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-primary"
+                : "relative inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-sidebar-border bg-sidebar-accent/40 px-2 py-1.5 text-[10px] font-semibold text-sidebar-foreground/90 transition-colors hover:border-sidebar-primary/50 hover:text-sidebar-primary"
+            }
+            title="Registro de errores y soporte por WhatsApp"
+          >
+            <Bug className="h-3 w-3" />
+            {!compact && <span>Log / Reportar error</span>}
+            {logs.length > 0 && (
+              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
+                {logs.length > 9 ? "9+" : logs.length}
+              </span>
+            )}
+          </button>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            size={compact ? "icon" : "sm"}
+            className={
+              compact
+                ? "relative h-8 w-8"
+                : "relative h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
+            }
+            title="Registro de errores y soporte por WhatsApp"
+          >
+            <Bug className="h-3.5 w-3.5" />
+            {!compact && <span className="hidden sm:inline">Log</span>}
+            {logs.length > 0 && (
+              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
+                {logs.length > 9 ? "9+" : logs.length}
+              </span>
+            )}
+          </Button>
+        )}
       </DialogTrigger>
 
       <DialogContent className="max-h-[88vh] max-w-lg overflow-y-auto">

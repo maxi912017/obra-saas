@@ -57,7 +57,6 @@ import {
 import { CloudStatusBar, portalRenewUrl } from "@/components/app/AuthGate";
 import { LogoEditorDialog } from "@/components/app/LogoEditorDialog";
 import { formatArsPrice, useLiveAppPricing } from "@/lib/live-pricing";
-import { ErrorLogButton } from "@/components/app/ErrorLogButton";
 import { downloadBlob, fmtMoney } from "@/lib/format";
 
 export const Route = createFileRoute("/configuracion")({
@@ -160,7 +159,6 @@ function Configuracion() {
     <div className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6">
       <ModuloHeader kicker="Sistema" title="Configuración">
         <div className="flex flex-wrap items-center gap-2">
-          <ErrorLogButton />
           <CloudStatusBar hideLicense />
           <Button asChild variant="outline" size="sm">
             <Link to="/calculadora">
