@@ -23,6 +23,7 @@ import {
 } from "../lib/notifications";
 import { isSupabaseConfigured } from "../lib/supabase";
 import { AuthGate, LicenseBadge, TrialBanner } from "@/components/app/AuthGate";
+import { InstallAppButton } from "@/components/app/InstallAppButton";
 import { PrivacyToggle } from "@/components/app/PrivacyToggle";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -177,6 +178,7 @@ function RootComponent() {
                   Obra<span className="font-sans text-xs font-bold uppercase tracking-[0.2em] text-muted-foreground">Pro</span>
                 </span>
                 <div className="ml-auto flex items-center gap-1.5">
+                  <InstallAppButton appName="ObraPro" />
                   <Button asChild variant="ghost" size="sm" className="hidden h-8 gap-1.5 px-2 text-xs sm:inline-flex">
                     <a
                       href={`${PORTAL_URL.replace(/\/$/, "")}/mis-apps`}
