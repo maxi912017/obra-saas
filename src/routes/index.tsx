@@ -363,7 +363,7 @@ function Dashboard() {
           />
           <Button asChild variant="outline" size="sm">
             <Link to="/calculadora">
-              <Calculator className="h-4 w-4" /> Nuevo cómputo
+              <Calculator className="h-4 w-4" /> Calculadora de materiales y presupuestos
             </Link>
           </Button>
           <ObraDialog
