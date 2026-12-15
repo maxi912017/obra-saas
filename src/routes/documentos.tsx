@@ -13,9 +13,18 @@ import {
   Search,
   StickyNote,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -41,15 +50,44 @@ import {
 export const Route = createFileRoute("/documentos")({
   head: () => ({
     meta: [
-      { title: "Documentos y fotos — ObraPro" },
+      { title: "Archivos en la nube — ObraPro" },
       {
         name: "description",
-        content: "Archivo cifrado de PDFs, fotos de obra y notas agrupadas por obra.",
+        content: "Planos, comprobantes, recibos, fotos y notas cifradas agrupadas por obra.",
       },
     ],
   }),
   component: DocumentosPage,
 });
+
+const CATEGORIAS = ["Plano", "Comprobante", "Recibo", "Foto de avance", "Otro"] as const;
+type CategoriaArchivo = (typeof CATEGORIAS)[number];
+
+const FILTROS_TIPO = [
+  { id: "todos", label: "Todos" },
+  { id: "planos", label: "Planos" },
+  { id: "comprobantes", label: "Comprobantes" },
+  { id: "recibos", label: "Recibos" },
+  { id: "fotos", label: "Fotos" },
+  { id: "notas", label: "Notas" },
+] as const;
+type FiltroTipo = (typeof FILTROS_TIPO)[number]["id"];
+
+function formatNombreConCategoria(nombreArchivo: string, categoria: CategoriaArchivo): string {
+  const limpio = nombreArchivo.trim() || "archivo";
+  if (categoria === "Otro" || /^\[.+\]\s+/.test(limpio)) return limpio;
+  return `[${categoria}] ${limpio}`;
+}
+
+function matchFiltroTipoPdf(doc: ArchivoNube, filtro: FiltroTipo): boolean {
+  if (filtro === "todos") return true;
+  if (filtro === "fotos" || filtro === "notas") return false;
+  const low = doc.nombre.toLowerCase();
+  if (filtro === "planos") return low.includes("plano");
+  if (filtro === "comprobantes") return low.includes("comprobante");
+  if (filtro === "recibos") return low.includes("recibo");
+  return true;
+}
 
 function DocumentosPage() {
   const { obras } = useAppState();
@@ -57,12 +95,21 @@ function DocumentosPage() {
   const [pdfs, setPdfs] = useState<ArchivoNube[]>([]);
   const [fotos, setFotos] = useState<{ archivo: ArchivoNube; url: string }[]>([]);
   const [cargando, setCargando] = useState(false);
+  const [subiendo, setSubiendo] = useState(false);
   const [filtroObra, setFiltroObra] = useState("todas");
+  const [filtroTipo, setFiltroTipo] = useState<FiltroTipo>("todos");
   const [busqueda, setBusqueda] = useState("");
   const [notaDraft, setNotaDraft] = useState<Record<string, string>>({});
   const fotoInputRef = useRef<HTMLInputElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
+  const modalPdfInputRef = useRef<HTMLInputElement>(null);
+  const modalFotoInputRef = useRef<HTMLInputElement>(null);
   const [uploadTargetObraId, setUploadTargetObraId] = useState<string>("");
+  const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [modalObraId, setModalObraId] = useState<string>("__general__");
+  const [modalCategoria, setModalCategoria] = useState<CategoriaArchivo>("Plano");
+
+  const puedeEditar = Boolean(cloud.configured && cloud.session && canEditCloud(cloud.profile));
 
   const recargar = async () => {
     if (!cloud.configured || !cloud.session || cloud.vaultStatus !== "unlocked") return;
@@ -101,10 +148,70 @@ function DocumentosPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloud.session?.user?.id, cloud.vaultStatus]);
 
-  const totalNotas = useMemo(
-    () => obras.reduce((s, o) => s + o.notasObra.length, 0),
-    [obras],
-  );
+  const abrirModalSubida = (obraId?: string, categoria: CategoriaArchivo = "Plano") => {
+    setModalObraId(obraId || (filtroObra !== "todas" && filtroObra !== "__generales__" ? filtroObra : "__general__"));
+    setModalCategoria(categoria);
+    setUploadModalOpen(true);
+  };
+
+  const subirPdfsSeleccionados = async (
+    files: FileList | null,
+    obraId: string,
+    categoria: CategoriaArchivo,
+  ) => {
+    if (!files || files.length === 0) return;
+    setSubiendo(true);
+    let ok = 0;
+    try {
+      for (const f of Array.from(files)) {
+        const nombreFinal = formatNombreConCategoria(f.name, categoria);
+        await subirPdfNube({
+          blob: f,
+          nombreArchivo: nombreFinal,
+          ...(obraId && obraId !== "__general__" ? { obraId } : {}),
+        });
+        ok += 1;
+      }
+      toast.success(ok === 1 ? "PDF cifrado y guardado." : `${ok} PDFs cifrados y guardados.`);
+      setUploadModalOpen(false);
+      await recargar();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo subir el PDF.");
+    } finally {
+      setSubiendo(false);
+    }
+  };
+
+  const subirFotosSeleccionadas = async (
+    files: FileList | null,
+    obraId: string,
+    categoria: CategoriaArchivo,
+  ) => {
+    if (!files || files.length === 0) return;
+    const targetObra = obraId === "__general__" ? "" : obraId;
+    if (!targetObra) {
+      toast.error("Seleccioná una obra para asociar las fotos.");
+      return;
+    }
+    setSubiendo(true);
+    let ok = 0;
+    try {
+      for (const f of Array.from(files)) {
+        const nombreFinal = formatNombreConCategoria(f.name, categoria);
+        await subirFotoNube({ blob: f, nombreArchivo: nombreFinal, obraId: targetObra });
+        ok += 1;
+      }
+      toast.success(ok === 1 ? "Foto cifrada y guardada." : `${ok} fotos cifradas y guardadas.`);
+      setUploadModalOpen(false);
+      await recargar();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo subir la foto.");
+    } finally {
+      setSubiendo(false);
+    }
+  };
+
+  const totalNotas = useMemo(() => obras.reduce((s, o) => s + o.notasObra.length, 0), [obras]);
 
   const q = busqueda.trim().toLowerCase();
 
@@ -129,18 +236,33 @@ function DocumentosPage() {
       pdfs.filter(
         (d) =>
           (!d.obraId || !obras.some((o) => o.id === d.obraId)) &&
+          matchFiltroTipoPdf(d, filtroTipo) &&
           (!q || d.nombre.toLowerCase().includes(q)),
       ),
-    [pdfs, obras, q],
+    [pdfs, obras, q, filtroTipo],
   );
+
+  const countGenerales = useMemo(
+    () => pdfs.filter((d) => !d.obraId || !obras.some((o) => o.id === d.obraId)).length,
+    [pdfs, obras],
+  );
+
+  const mostrarFotos = filtroTipo === "todos" || filtroTipo === "fotos";
+  const mostrarPdfs = filtroTipo !== "fotos" && filtroTipo !== "notas";
+  const mostrarNotas = filtroTipo === "todos" || filtroTipo === "notas";
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
       <ModuloHeader
-        kicker="Archivo de obra"
-        title="Documentos, fotos y notas"
-        desc="PDFs y fotos cifradas en Supabase Storage junto con las notas de cada obra."
+        kicker="Almacenamiento en la nube"
+        title="Archivos de obra"
+        desc="Centralizá planos en PDF, comprobantes, recibos, fotos de avance y notas en tu nube privada cifrada."
       >
+        {puedeEditar && (
+          <Button onClick={() => abrirModalSubida()}>
+            <Upload className="h-4 w-4" /> Subir archivo
+          </Button>
+        )}
         {cloud.configured && cloud.session && (
           <Button variant="outline" onClick={() => void recargar()} disabled={cargando}>
             <RefreshCw className={`h-4 w-4 ${cargando ? "animate-spin" : ""}`} /> Actualizar
@@ -150,77 +272,251 @@ function DocumentosPage() {
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Metric label="Obras" value={String(obras.length)} accent />
-        <Metric label="PDFs en la nube" value={String(pdfs.length)} />
+        <Metric label="PDFs y docs" value={String(pdfs.length)} />
         <Metric label="Fotos cifradas" value={String(fotos.length)} />
         <Metric label="Notas de obra" value={String(totalNotas)} />
       </section>
 
-      <section className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-card sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar por obra, archivo o texto de nota…"
-            className="pl-9"
-          />
+      <section className="space-y-2">
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Filtrar por obra
+        </p>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+          <button
+            type="button"
+            onClick={() => setFiltroObra("todas")}
+            className={`rounded-xl border p-3 text-left transition-colors ${
+              filtroObra === "todas"
+                ? "border-primary bg-primary/10"
+                : "bg-card hover:border-primary/40"
+            }`}
+          >
+            <div className="truncate text-sm font-semibold">Todas las obras</div>
+            <div className="mt-1 text-[11px] text-muted-foreground">
+              {pdfs.length} docs · {fotos.length} fotos · {totalNotas} notas
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFiltroObra("__generales__")}
+            className={`rounded-xl border p-3 text-left transition-colors ${
+              filtroObra === "__generales__"
+                ? "border-primary bg-primary/10"
+                : "bg-card hover:border-primary/40"
+            }`}
+          >
+            <div className="truncate text-sm font-semibold">Generales</div>
+            <div className="mt-1 text-[11px] text-muted-foreground">
+              {countGenerales} sin obra asignada
+            </div>
+          </button>
+
+          {obras.map((o) => {
+            const cPdfs = pdfs.filter((d) => d.obraId === o.id).length;
+            const cFotos = fotos.filter((f) => f.archivo.obraId === o.id).length;
+            const active = filtroObra === o.id;
+            return (
+              <button
+                key={o.id}
+                type="button"
+                onClick={() => setFiltroObra(o.id)}
+                className={`rounded-xl border p-3 text-left transition-colors ${
+                  active ? "border-primary bg-primary/10" : "bg-card hover:border-primary/40"
+                }`}
+              >
+                <div className="truncate text-sm font-semibold">{o.nombre}</div>
+                <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                  {o.cliente || "Sin cliente"}
+                </div>
+                <div className="mt-1.5 flex flex-wrap gap-1 text-[10px] font-medium text-muted-foreground">
+                  <span className="rounded bg-muted px-1.5 py-0.5">{cPdfs} PDF</span>
+                  <span className="rounded bg-muted px-1.5 py-0.5">{cFotos} fotos</span>
+                  <span className="rounded bg-muted px-1.5 py-0.5">{o.notasObra.length} notas</span>
+                </div>
+              </button>
+            );
+          })}
         </div>
-        <Select value={filtroObra} onValueChange={setFiltroObra}>
-          <SelectTrigger className="w-full sm:w-64">
-            <SelectValue placeholder="Filtrar por obra" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="todas">Todas las obras</SelectItem>
-            <SelectItem value="__generales__">Solo documentos generales</SelectItem>
-            {obras.map((o) => (
-              <SelectItem key={o.id} value={o.id}>
-                {o.nombre}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      </section>
+
+      <section className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-card">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar por obra, plano, recibo, comprobante o nota…"
+              className="pl-9"
+            />
+          </div>
+          <Select value={filtroObra} onValueChange={setFiltroObra}>
+            <SelectTrigger className="w-full sm:w-64">
+              <SelectValue placeholder="Filtrar por obra" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todas">Todas las obras</SelectItem>
+              <SelectItem value="__generales__">Solo documentos generales</SelectItem>
+              {obras.map((o) => (
+                <SelectItem key={o.id} value={o.id}>
+                  {o.nombre}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {FILTROS_TIPO.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setFiltroTipo(t.id)}
+              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                filtroTipo === t.id
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "bg-background text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
       </section>
 
       <input
         ref={fotoInputRef}
         type="file"
         accept="image/*"
+        multiple
         className="hidden"
         onChange={async (e) => {
-          const f = e.target.files?.[0];
+          const files = e.target.files;
           e.target.value = "";
-          if (!f || !uploadTargetObraId) return;
-          try {
-            await subirFotoNube({ blob: f, nombreArchivo: f.name, obraId: uploadTargetObraId });
-            toast.success("Foto cifrada y guardada.");
-            await recargar();
-          } catch (err) {
-            toast.error(err instanceof Error ? err.message : "No se pudo subir la foto.");
-          }
+          if (!files || !uploadTargetObraId) return;
+          await subirFotosSeleccionadas(files, uploadTargetObraId, "Foto de avance");
         }}
       />
       <input
         ref={pdfInputRef}
         type="file"
         accept="application/pdf,.pdf"
+        multiple
         className="hidden"
         onChange={async (e) => {
-          const f = e.target.files?.[0];
+          const files = e.target.files;
           e.target.value = "";
-          if (!f) return;
-          try {
-            await subirPdfNube({
-              blob: f,
-              nombreArchivo: f.name,
-              ...(uploadTargetObraId ? { obraId: uploadTargetObraId } : {}),
-            });
-            toast.success("PDF cifrado y guardado.");
-            await recargar();
-          } catch (err) {
-            toast.error(err instanceof Error ? err.message : "No se pudo subir el PDF.");
-          }
+          if (!files) return;
+          await subirPdfsSeleccionados(files, uploadTargetObraId, "Otro");
         }}
       />
+
+      <Dialog open={uploadModalOpen} onOpenChange={setUploadModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Subir archivo a la nube</DialogTitle>
+            <DialogDescription>
+              Cargá planos en PDF, recibos, comprobantes o fotos desde tu PC o celular. Todo se
+              guarda cifrado y organizado por obra.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="upload-obra-select">Obra destino</Label>
+              <Select value={modalObraId} onValueChange={setModalObraId}>
+                <SelectTrigger id="upload-obra-select">
+                  <SelectValue placeholder="Elegí una obra" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__general__">General (sin obra asignada)</SelectItem>
+                  {obras.map((o) => (
+                    <SelectItem key={o.id} value={o.id}>
+                      {o.nombre}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Tipo de material</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {CATEGORIAS.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setModalCategoria(cat)}
+                    className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                      modalCategoria === cat
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "bg-background text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <input
+              ref={modalPdfInputRef}
+              type="file"
+              accept="application/pdf,.pdf"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                const files = e.target.files;
+                e.target.value = "";
+                void subirPdfsSeleccionados(files, modalObraId, modalCategoria);
+              }}
+            />
+            <input
+              ref={modalFotoInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                const files = e.target.files;
+                e.target.value = "";
+                void subirFotosSeleccionadas(files, modalObraId, modalCategoria);
+              }}
+            />
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <Button
+                type="button"
+                className="h-20 flex-col gap-1.5"
+                disabled={subiendo}
+                onClick={() => modalPdfInputRef.current?.click()}
+              >
+                <FileText className="h-5 w-5" />
+                <span className="text-xs font-semibold">
+                  {subiendo ? "Subiendo…" : "Elegir PDF / Plano"}
+                </span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-20 flex-col gap-1.5"
+                disabled={subiendo || modalObraId === "__general__"}
+                onClick={() => modalFotoInputRef.current?.click()}
+              >
+                <Camera className="h-5 w-5" />
+                <span className="text-xs font-semibold">
+                  {modalObraId === "__general__"
+                    ? "Elegí obra p/ foto"
+                    : subiendo
+                      ? "Subiendo…"
+                      : "Elegir / sacar foto"}
+                </span>
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {filtroObra !== "__generales__" &&
         (obrasFiltradas.length === 0 ? (
@@ -229,8 +525,23 @@ function DocumentosPage() {
           </Panel>
         ) : (
           obrasFiltradas.map((obra) => {
-            const pdfsObra = pdfs.filter((d) => d.obraId === obra.id);
-            const fotosObra = fotos.filter((f) => f.archivo.obraId === obra.id);
+            const pdfsObra = pdfs.filter(
+              (d) =>
+                d.obraId === obra.id &&
+                matchFiltroTipoPdf(d, filtroTipo) &&
+                (!q ||
+                  d.nombre.toLowerCase().includes(q) ||
+                  obra.nombre.toLowerCase().includes(q) ||
+                  obra.cliente.toLowerCase().includes(q)),
+            );
+            const fotosObra = fotos.filter(
+              (f) =>
+                f.archivo.obraId === obra.id &&
+                (!q ||
+                  f.archivo.nombre.toLowerCase().includes(q) ||
+                  obra.nombre.toLowerCase().includes(q) ||
+                  obra.cliente.toLowerCase().includes(q)),
+            );
 
             return (
               <Panel
@@ -239,7 +550,7 @@ function DocumentosPage() {
                 desc={`${obra.cliente || "Sin cliente"} · ${fotosObra.length} fotos · ${pdfsObra.length} PDFs · ${obra.notasObra.length} notas`}
                 actions={
                   <div className="flex flex-wrap gap-2">
-                    {cloud.configured && cloud.session && canEditCloud(cloud.profile) && (
+                    {puedeEditar && (
                       <>
                         <Button
                           variant="outline"
@@ -249,17 +560,14 @@ function DocumentosPage() {
                             fotoInputRef.current?.click();
                           }}
                         >
-                          <Camera className="h-4 w-4" /> Subir foto
+                          <Camera className="h-4 w-4" /> Foto
                         </Button>
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => {
-                            setUploadTargetObraId(obra.id);
-                            pdfInputRef.current?.click();
-                          }}
+                          onClick={() => abrirModalSubida(obra.id, "Plano")}
                         >
-                          <CloudUpload className="h-4 w-4" /> Subir PDF
+                          <CloudUpload className="h-4 w-4" /> Subir doc.
                         </Button>
                       </>
                     )}
@@ -272,220 +580,233 @@ function DocumentosPage() {
                 }
               >
                 <div className="space-y-5">
-                  <div>
-                    <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      <Camera className="h-3.5 w-3.5" /> Fotos ({fotosObra.length})
-                    </h3>
-                    {fotosObra.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">Sin fotos cargadas en esta obra.</p>
-                    ) : (
-                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-5">
-                        {fotosObra.map(({ archivo, url }) => (
-                          <div key={archivo.id} className="overflow-hidden rounded-lg border bg-background">
-                            <button
-                              type="button"
-                              onClick={() => void abrirArchivoNube(archivo)}
-                              className="block aspect-square w-full bg-muted"
-                              title="Abrir foto"
+                  {mostrarFotos && (
+                    <div>
+                      <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        <Camera className="h-3.5 w-3.5" /> Fotos ({fotosObra.length})
+                      </h3>
+                      {fotosObra.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          Sin fotos cargadas en esta obra.
+                        </p>
+                      ) : (
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-5">
+                          {fotosObra.map(({ archivo, url }) => (
+                            <div
+                              key={archivo.id}
+                              className="overflow-hidden rounded-lg border bg-background"
                             >
-                              <img
-                                src={url}
-                                alt={archivo.nombre}
-                                className="h-full w-full object-cover"
-                              />
-                            </button>
-                            <div className="flex items-center justify-between gap-1 px-2 py-1.5 text-[11px]">
-                              <span className="truncate">{archivo.nombre}</span>
-                              <div className="flex shrink-0">
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-6 w-6"
-                                  onClick={() => void descargarArchivoNube(archivo)}
-                                  title="Descargar"
-                                >
-                                  <Download className="h-3 w-3" />
-                                </Button>
-                                {canEditCloud(cloud.profile) && (
+                              <button
+                                type="button"
+                                onClick={() => void abrirArchivoNube(archivo)}
+                                className="block aspect-square w-full bg-muted"
+                                title="Abrir foto"
+                              >
+                                <img
+                                  src={url}
+                                  alt={archivo.nombre}
+                                  className="h-full w-full object-cover"
+                                />
+                              </button>
+                              <div className="flex items-center justify-between gap-1 px-2 py-1.5 text-[11px]">
+                                <span className="truncate">{archivo.nombre}</span>
+                                <div className="flex shrink-0">
                                   <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="h-6 w-6 text-destructive"
-                                    onClick={async () => {
-                                      try {
-                                        await eliminarArchivoNube(archivo);
-                                        toast.success("Foto eliminada.");
-                                        await recargar();
-                                      } catch (err) {
-                                        toast.error(err instanceof Error ? err.message : "Error");
-                                      }
-                                    }}
-                                    title="Eliminar"
+                                    className="h-6 w-6"
+                                    onClick={() => void descargarArchivoNube(archivo)}
+                                    title="Descargar"
                                   >
-                                    <Trash2 className="h-3 w-3" />
+                                    <Download className="h-3 w-3" />
                                   </Button>
-                                )}
+                                  {canEditCloud(cloud.profile) && (
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-6 w-6 text-destructive"
+                                      onClick={async () => {
+                                        try {
+                                          await eliminarArchivoNube(archivo);
+                                          toast.success("Foto eliminada.");
+                                          await recargar();
+                                        } catch (err) {
+                                          toast.error(err instanceof Error ? err.message : "Error");
+                                        }
+                                      }}
+                                      title="Eliminar"
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                    </Button>
+                                  )}
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
-                  <div>
-                    <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      <FileText className="h-3.5 w-3.5" /> Documentos PDF ({pdfsObra.length})
-                    </h3>
-                    {pdfsObra.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">Sin PDFs archivados en esta obra.</p>
-                    ) : (
-                      <ul className="divide-y rounded-lg border">
-                        {pdfsObra.map((doc) => (
-                          <li key={doc.id} className="flex items-center gap-2 px-3 py-2 text-sm">
-                            <FileText className="h-4 w-4 shrink-0 text-primary" />
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate font-medium">{doc.nombre}</p>
-                              <p className="text-xs text-muted-foreground">
-                                {new Date(doc.createdAt).toLocaleString("es-AR", {
-                                  dateStyle: "medium",
-                                  timeStyle: "short",
-                                })}{" "}
-                                · {Math.max(1, Math.round(doc.sizeBytes / 1024))} KB
-                              </p>
-                            </div>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8"
-                              title="Abrir PDF"
-                              onClick={() => void abrirArchivoNube(doc)}
-                            >
-                              <ExternalLink className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8"
-                              title="Descargar"
-                              onClick={() => void descargarArchivoNube(doc)}
-                            >
-                              <Download className="h-4 w-4" />
-                            </Button>
-                            {canEditCloud(cloud.profile) && (
+                  {mostrarPdfs && (
+                    <div>
+                      <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        <FileText className="h-3.5 w-3.5" /> Documentos PDF ({pdfsObra.length})
+                      </h3>
+                      {pdfsObra.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          Sin PDFs que coincidan con el filtro en esta obra.
+                        </p>
+                      ) : (
+                        <ul className="divide-y rounded-lg border">
+                          {pdfsObra.map((doc) => (
+                            <li key={doc.id} className="flex items-center gap-2 px-3 py-2 text-sm">
+                              <FileText className="h-4 w-4 shrink-0 text-primary" />
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate font-medium">{doc.nombre}</p>
+                                <p className="text-xs text-muted-foreground">
+                                  {new Date(doc.createdAt).toLocaleString("es-AR", {
+                                    dateStyle: "medium",
+                                    timeStyle: "short",
+                                  })}{" "}
+                                  · {Math.max(1, Math.round(doc.sizeBytes / 1024))} KB
+                                </p>
+                              </div>
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="h-8 w-8 text-destructive"
-                                title="Eliminar"
-                                onClick={async () => {
-                                  try {
-                                    await eliminarArchivoNube(doc);
-                                    toast.success("PDF eliminado.");
-                                    await recargar();
-                                  } catch (err) {
-                                    toast.error(err instanceof Error ? err.message : "Error");
-                                  }
-                                }}
+                                className="h-8 w-8"
+                                title="Abrir PDF"
+                                onClick={() => void abrirArchivoNube(doc)}
                               >
-                                <Trash2 className="h-4 w-4" />
+                                <ExternalLink className="h-4 w-4" />
                               </Button>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                title="Descargar"
+                                onClick={() => void descargarArchivoNube(doc)}
+                              >
+                                <Download className="h-4 w-4" />
+                              </Button>
+                              {canEditCloud(cloud.profile) && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-destructive"
+                                  title="Eliminar"
+                                  onClick={async () => {
+                                    try {
+                                      await eliminarArchivoNube(doc);
+                                      toast.success("PDF eliminado.");
+                                      await recargar();
+                                    } catch (err) {
+                                      toast.error(err instanceof Error ? err.message : "Error");
+                                    }
+                                  }}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
 
-                  <div>
-                    <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      <StickyNote className="h-3.5 w-3.5" /> Notas de la obra ({obra.notasObra.length})
-                    </h3>
-                    <div className="mb-2 flex gap-2">
-                      <Input
-                        value={notaDraft[obra.id] ?? ""}
-                        onChange={(e) =>
-                          setNotaDraft((prev) => ({ ...prev, [obra.id]: e.target.value }))
-                        }
-                        placeholder="Agregar nota rápida de obra…"
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
+                  {mostrarNotas && (
+                    <div>
+                      <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        <StickyNote className="h-3.5 w-3.5" /> Notas de la obra (
+                        {obra.notasObra.length})
+                      </h3>
+                      <div className="mb-2 flex gap-2">
+                        <Input
+                          value={notaDraft[obra.id] ?? ""}
+                          onChange={(e) =>
+                            setNotaDraft((prev) => ({ ...prev, [obra.id]: e.target.value }))
+                          }
+                          placeholder="Agregar nota rápida de obra…"
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              const txt = (notaDraft[obra.id] ?? "").trim();
+                              if (!txt) return;
+                              addNota(obra.id, txt);
+                              setNotaDraft((prev) => ({ ...prev, [obra.id]: "" }));
+                              toast.success("Nota guardada.");
+                            }
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
                             const txt = (notaDraft[obra.id] ?? "").trim();
                             if (!txt) return;
                             addNota(obra.id, txt);
                             setNotaDraft((prev) => ({ ...prev, [obra.id]: "" }));
                             toast.success("Nota guardada.");
-                          }
-                        }}
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          const txt = (notaDraft[obra.id] ?? "").trim();
-                          if (!txt) return;
-                          addNota(obra.id, txt);
-                          setNotaDraft((prev) => ({ ...prev, [obra.id]: "" }));
-                          toast.success("Nota guardada.");
-                        }}
-                      >
-                        <MessageSquarePlus className="h-4 w-4" /> Guardar nota
-                      </Button>
-                    </div>
-                    {obra.notasObra.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">Sin notas cargadas en esta obra.</p>
-                    ) : (
-                      <ul className="space-y-1.5">
-                        {obra.notasObra.map((n) => (
-                          <li
-                            key={n.id}
-                            className="flex items-start justify-between gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-xs"
-                          >
-                            <div className="min-w-0">
-                              <span className="font-semibold text-muted-foreground">
-                                {new Date(n.fecha).toLocaleString("es-AR", {
-                                  dateStyle: "short",
-                                  timeStyle: "short",
-                                })}
-                              </span>
-                              <p className="mt-0.5 whitespace-pre-wrap text-sm text-foreground">
-                                {n.texto}
-                              </p>
-                            </div>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
-                              onClick={() => deleteNota(obra.id, n.id)}
-                              title="Borrar nota"
+                          }}
+                        >
+                          <MessageSquarePlus className="h-4 w-4" /> Guardar nota
+                        </Button>
+                      </div>
+                      {obra.notasObra.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          Sin notas cargadas en esta obra.
+                        </p>
+                      ) : (
+                        <ul className="space-y-1.5">
+                          {obra.notasObra.map((n) => (
+                            <li
+                              key={n.id}
+                              className="flex items-start justify-between gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-xs"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
+                              <div className="min-w-0">
+                                <span className="font-semibold text-muted-foreground">
+                                  {new Date(n.fecha).toLocaleString("es-AR", {
+                                    dateStyle: "short",
+                                    timeStyle: "short",
+                                  })}
+                                </span>
+                                <p className="mt-0.5 whitespace-pre-wrap text-sm text-foreground">
+                                  {n.texto}
+                                </p>
+                              </div>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
+                                onClick={() => deleteNota(obra.id, n.id)}
+                                title="Borrar nota"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
                 </div>
               </Panel>
             );
           })
         ))}
 
-      {(filtroObra === "todas" || filtroObra === "__generales__") && (
+      {(filtroObra === "todas" || filtroObra === "__generales__") && mostrarPdfs && (
         <Panel
           title="Documentos generales (sin obra asignada)"
-          desc="PDFs guardados desde la calculadora sin seleccionar una obra."
+          desc="PDFs, recibos o planos guardados sin vincular a una obra."
           actions={
-            cloud.configured && cloud.session && canEditCloud(cloud.profile) ? (
+            puedeEditar ? (
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  setUploadTargetObraId("");
-                  pdfInputRef.current?.click();
-                }}
+                onClick={() => abrirModalSubida("__general__", "Plano")}
               >
                 <FolderOpen className="h-4 w-4" /> Subir PDF general
               </Button>
@@ -493,7 +814,7 @@ function DocumentosPage() {
           }
         >
           {pdfsGenerales.length === 0 ? (
-            <Vacio>No hay PDFs generales guardados sin obra.</Vacio>
+            <Vacio>No hay documentos generales guardados sin obra.</Vacio>
           ) : (
             <ul className="divide-y">
               {pdfsGenerales.map((doc) => (
