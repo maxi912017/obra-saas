@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/select";
 import { ObraCard } from "@/components/app/ObraCard";
 import { ObraDialog } from "@/components/app/ObraDialog";
+import { AsistenteObraModal } from "@/components/app/AsistenteObraModal";
 import {
   addRecordatorio,
   ESTADOS,
@@ -354,6 +355,7 @@ function Dashboard() {
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{saludo}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
+          <AsistenteObraModal />
           <NuevoRecordatorioModal
             trigger={
               <Button variant="outline" size="sm">

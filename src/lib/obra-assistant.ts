@@ -98,8 +98,51 @@ function norm(txt: string): string {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
+/** Convierte números hablados habituales en dictado por voz ("ocho por dos sesenta", "seis por diez"). */
+function replaceSpokenNumbers(s: string): string {
+  const words: Record<string, string> = {
+    un: "1",
+    uno: "1",
+    una: "1",
+    dos: "2",
+    tres: "3",
+    cuatro: "4",
+    cinco: "5",
+    seis: "6",
+    siete: "7",
+    ocho: "8",
+    nueve: "9",
+    diez: "10",
+    once: "11",
+    doce: "12",
+    quince: "15",
+    veinte: "20",
+    treinta: "30",
+    cuarenta: "40",
+    cincuenta: "50",
+    sesenta: "60",
+    setenta: "70",
+    ochenta: "80",
+    noventa: "90",
+  };
+  let out = s.replace(/\b(\d+|un|uno|dos|tres|cuatro)\s+(?:con|coma|punto)\s+(\d+|diez|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)\b/g, (_m, a: string, b: string) => {
+    const na = words[a] ?? a;
+    const nb = words[b] ?? b;
+    return `${na}.${nb}`;
+  });
+  out = out.replace(
+    /\b(uno|dos|tres|cuatro)\s+(veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)\b/g,
+    (_m, a: string, b: string) => `${words[a] ?? a}.${words[b] ?? b}`,
+  );
+  out = out.replace(
+    /\b(un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)\b/g,
+    (w) => words[w] ?? w,
+  );
+  return out;
+}
+
 function extractDimensions(raw: string): { l: number; h: number; isArea: boolean; isLinear: boolean } | null {
-  const s = norm(raw).replace(/,/g, ".");
+  const s = replaceSpokenNumbers(norm(raw)).replace(/,/g, ".");
   // Patrón L x H (ej. 8 x 2.6, 8m x 2.6m, 8 por 2.6)
   const prod = s.match(/(\d+(?:\.\d+)?)\s*(?:m|mts?|metros?)?\s*(?:x|×|por)\s*(\d+(?:\.\d+)?)\s*(?:m|mts?|metros?)?/);
   if (prod) {
@@ -123,7 +166,7 @@ function extractDimensions(raw: string): { l: number; h: number; isArea: boolean
 }
 
 function extractOpeningsDiscount(raw: string): number {
-  const s = norm(raw);
+  const s = replaceSpokenNumbers(norm(raw));
   let desc = 0;
   const puerta = s.match(/(\d+)?\s*puertas?/);
   if (puerta) {
@@ -166,6 +209,11 @@ export function responderConsultaObra(
   const isTecho = /techo|chapa/.test(s);
   const isPiso = /piso|ceramic|porcelanat/.test(s);
   const isPintura = /pintur|latex|esmalte|pintar/.test(s);
+  const isCimiento = /cimient|zapata/.test(s);
+  const isLosa = /losa|viguet/.test(s);
+  const isCapaAisladora = /capa\s+aisladora|cajon\s+hidrofug/.test(s);
+  const isMembrana = /membrana/.test(s);
+  const isCielorraso = /cielorras|durlock|knauf|yeso/.test(s);
 
   const descuento = isPared || isRevoque || isPintura ? extractOpeningsDiscount(clean) : 0;
   const area = dims ? Math.max(0.5, dims.l * dims.h - descuento) : 0;
@@ -329,6 +377,55 @@ export function responderConsultaObra(
     titulo = esExt ? "Pintura látex impermeable exterior" : "Pintura látex interior";
     resumenMedidas = `${fmtNum(m2, 2)} m²`;
     patch = { [esExt ? "pintura_latex_ext" : "pintura_latex_int"]: m2 };
+  } else if (isCimiento) {
+    const m3 = dims ? (dims.isLinear ? Math.max(0.5, dims.l * 0.4 * 0.6) : Math.max(0.5, area * 0.5)) : 3;
+    if (!dims) aviso = "No indicaste medidas: usé 3 m³ de ejemplo (ej. “cimiento de 12 metros”).";
+    const arm = /zapata|armad|hierro/.test(s);
+    titulo = arm ? "Zapata corrida de H° A°" : "Cimientos de H° simple";
+    resumenMedidas = `${fmtNum(m3, 2)} m³`;
+    patch = { [arm ? "zapata_corrida_hoao" : "cimiento_hs"]: m3 };
+    recetas.push({
+      titulo: arm ? "Hormigón estructural (1:3:3)" : "Hormigón pobre de cimientos",
+      proporcion: arm
+        ? "1 cemento : 3 arena gruesa : 3 piedra partida"
+        : "1/4 cemento : 1 cal : 4 arena gruesa : 8 cascote",
+      indicacion: "Apisoná el fondo de la zanja y humedecé antes de colar.",
+    });
+  } else if (isLosa) {
+    const m2 = dims ? area : 25;
+    if (!dims) aviso = "No indicaste medidas: usé 25 m² de ejemplo.";
+    titulo = "Losa cerámica con viguetas y capa de compresión";
+    resumenMedidas = `${fmtNum(m2, 2)} m²`;
+    patch = { losa_ceramica: m2 };
+    recetas.push({
+      titulo: "Capa de compresión (H21)",
+      proporcion: "1 cemento : 2 arena gruesa : 3 piedra chica",
+      indicacion: "Apuntalá al centro de la luz y mojá bien los ladrillos antes de hormigonar.",
+    });
+  } else if (isCapaAisladora) {
+    const ml = dims ? dims.l : 15;
+    if (!dims) aviso = "No indicaste longitud: usé 15 metros lineales de ejemplo.";
+    titulo = "Capa aisladora horizontal tipo cajón";
+    resumenMedidas = `${fmtNum(ml, 2)} metros lineales`;
+    patch = { capa_aisladora: ml };
+    recetas.push({
+      titulo: "Mortero impermeable",
+      proporcion: "1 cemento : 3 arena fina + hidrófugo en el agua (1:10)",
+      indicacion: "Uní bien la capa horizontal con ambos azotados laterales sin dejar poros.",
+    });
+  } else if (isMembrana) {
+    const m2 = dims ? area : 30;
+    if (!dims) aviso = "No indicaste medidas: usé 30 m² de ejemplo.";
+    titulo = "Cubierta con membrana asfáltica 4 mm";
+    resumenMedidas = `${fmtNum(m2, 2)} m²`;
+    patch = { membrana_4mm: m2 };
+  } else if (isCielorraso) {
+    const m2 = dims ? area : 20;
+    if (!dims) aviso = "No indicaste medidas: usé 20 m² de ejemplo.";
+    const durlock = /durlock|knauf|placa/.test(s) || !/cal/.test(s);
+    titulo = durlock ? "Cielorraso suspendido de placa de yeso (Durlock)" : "Cielorraso a la cal";
+    resumenMedidas = `${fmtNum(m2, 2)} m²`;
+    patch = { [durlock ? "cielorraso_durlock" : "cielorraso_cal"]: m2 };
   } else {
     return null;
   }
