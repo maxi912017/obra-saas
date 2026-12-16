@@ -22,6 +22,7 @@ import { Route as PersonalRouteImport } from './routes/personal'
 import { Route as SubcontratosRouteImport } from './routes/subcontratos'
 import { Route as ObrasIndexRouteImport } from './routes/obras/index'
 import { Route as ObrasIdRouteImport } from './routes/obras/$id'
+import { Route as ApiIaAssistantRouteImport } from './routes/api/ia/assistant'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -88,6 +89,11 @@ const ObrasIdRoute = ObrasIdRouteImport.update({
   path: '/obras/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiIaAssistantRoute = ApiIaAssistantRouteImport.update({
+  id: '/api/ia/assistant',
+  path: '/api/ia/assistant',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -103,6 +109,7 @@ export interface FileRoutesByFullPath {
   '/subcontratos': typeof SubcontratosRoute
   '/obras/$id': typeof ObrasIdRoute
   '/obras/': typeof ObrasIndexRoute
+  '/api/ia/assistant': typeof ApiIaAssistantRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -118,6 +125,7 @@ export interface FileRoutesByTo {
   '/subcontratos': typeof SubcontratosRoute
   '/obras/$id': typeof ObrasIdRoute
   '/obras': typeof ObrasIndexRoute
+  '/api/ia/assistant': typeof ApiIaAssistantRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -134,6 +142,7 @@ export interface FileRoutesById {
   '/subcontratos': typeof SubcontratosRoute
   '/obras/$id': typeof ObrasIdRoute
   '/obras/': typeof ObrasIndexRoute
+  '/api/ia/assistant': typeof ApiIaAssistantRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -151,6 +160,7 @@ export interface FileRouteTypes {
     | '/subcontratos'
     | '/obras/$id'
     | '/obras/'
+    | '/api/ia/assistant'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -166,6 +176,7 @@ export interface FileRouteTypes {
     | '/subcontratos'
     | '/obras/$id'
     | '/obras'
+    | '/api/ia/assistant'
   id:
     | '__root__'
     | '/'
@@ -181,6 +192,7 @@ export interface FileRouteTypes {
     | '/subcontratos'
     | '/obras/$id'
     | '/obras/'
+    | '/api/ia/assistant'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -197,6 +209,7 @@ export interface RootRouteChildren {
   SubcontratosRoute: typeof SubcontratosRoute
   ObrasIdRoute: typeof ObrasIdRoute
   ObrasIndexRoute: typeof ObrasIndexRoute
+  ApiIaAssistantRoute: typeof ApiIaAssistantRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -292,6 +305,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ObrasIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/ia/assistant': {
+      id: '/api/ia/assistant'
+      path: '/api/ia/assistant'
+      fullPath: '/api/ia/assistant'
+      preLoaderRoute: typeof ApiIaAssistantRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -309,6 +329,7 @@ const rootRouteChildren: RootRouteChildren = {
   SubcontratosRoute: SubcontratosRoute,
   ObrasIdRoute: ObrasIdRoute,
   ObrasIndexRoute: ObrasIndexRoute,
+  ApiIaAssistantRoute: ApiIaAssistantRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

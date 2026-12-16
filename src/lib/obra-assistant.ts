@@ -5,8 +5,11 @@ import {
   type Cantidades,
   type ConsolidatedLine,
 } from "@/lib/computo/calc";
-import { MATERIALES } from "@/lib/computo/data";
-import { fmtNum } from "@/lib/format";
+import { DOSAJES_HORMIGON, MATERIALES } from "@/lib/computo/data";
+import { fmtMoney, fmtNum } from "@/lib/format";
+import { hoyFecha, obrasEnRiesgo, pendientes, proximosVencimientos, resumenCartera } from "@/lib/finanzas";
+import type { AppState } from "@/lib/obras-store";
+import { CATEGORIAS_UOCRA, EDICION_REFERENCIAS, precioComercial, referenciaDe, valorDia, valorHora } from "@/lib/referencias";
 
 /** Formatea cantidades con redondeo real de corralón, singular/plural y unidades sin ambigüedad. */
 export function formatCompraCorralon(item: ConsolidatedLine): string {
@@ -79,15 +82,29 @@ export interface RecetaMezcla {
   indicacion: string;
 }
 
+export interface PresupuestoEstimado {
+  materialesArs: number;
+  manoObraArs: number;
+  costoDirectoArs: number;
+  precioClienteCompletoArs: number;
+  precioClienteSoloMoArs: number;
+  usoReferencias: boolean;
+}
+
 export interface RespuestaAsistente {
+  kind?: "calculo" | "operativo" | "tecnico" | "ia";
   pregunta: string;
   titulo: string;
   resumenMedidas: string;
+  textoRespuesta?: string;
+  bullets?: string[];
   patch: Cantidades;
   pedido: ConsolidatedLine[];
   recetas: RecetaMezcla[];
   horasOficial: number;
   horasAyudante: number;
+  presupuesto?: PresupuestoEstimado;
+  iaRespuesta?: string;
   aviso?: string;
 }
 
@@ -124,39 +141,40 @@ function replaceSpokenNumbers(s: string): string {
     setenta: "70",
     ochenta: "80",
     noventa: "90",
+    cien: "100",
   };
-  let out = s.replace(/\b(\d+|un|uno|dos|tres|cuatro)\s+(?:con|coma|punto)\s+(\d+|diez|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)\b/g, (_m, a: string, b: string) => {
-    const na = words[a] ?? a;
-    const nb = words[b] ?? b;
-    return `${na}.${nb}`;
-  });
+  let out = s.replace(
+    /\b(\d+|un|uno|dos|tres|cuatro)\s+(?:con|coma|punto)\s+(\d+|diez|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)\b/g,
+    (_m, a: string, b: string) => `${words[a] ?? a}.${words[b] ?? b}`,
+  );
   out = out.replace(
     /\b(uno|dos|tres|cuatro)\s+(veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)\b/g,
     (_m, a: string, b: string) => `${words[a] ?? a}.${words[b] ?? b}`,
   );
   out = out.replace(
-    /\b(un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)\b/g,
+    /\b(un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien)\b/g,
     (w) => words[w] ?? w,
   );
   return out;
 }
 
-function extractDimensions(raw: string): { l: number; h: number; isArea: boolean; isLinear: boolean } | null {
+function extractDimensions(
+  raw: string,
+): { l: number; h: number; isArea: boolean; isLinear: boolean } | null {
   const s = replaceSpokenNumbers(norm(raw)).replace(/,/g, ".");
-  // Patrón L x H (ej. 8 x 2.6, 8m x 2.6m, 8 por 2.6)
-  const prod = s.match(/(\d+(?:\.\d+)?)\s*(?:m|mts?|metros?)?\s*(?:x|×|por)\s*(\d+(?:\.\d+)?)\s*(?:m|mts?|metros?)?/);
+  const prod = s.match(
+    /(\d+(?:\.\d+)?)\s*(?:m|mts?|metros?)?\s*(?:x|×|por)\s*(\d+(?:\.\d+)?)\s*(?:m|mts?|metros?)?/,
+  );
   if (prod) {
     const l = Number(prod[1]);
     const h = Number(prod[2]);
     if (l > 0 && h > 0) return { l, h, isArea: false, isLinear: false };
   }
-  // Patrón área directa (ej. 20 m2, 20 metros cuadrados)
   const area = s.match(/(\d+(?:\.\d+)?)\s*(?:m2|m²|metros?\s+cuadrados?)/);
   if (area) {
     const a = Number(area[1]);
     if (a > 0) return { l: a, h: 1, isArea: true, isLinear: false };
   }
-  // Patrón metros lineales (ej. 15 m, 15 ml, 15 metros)
   const lin = s.match(/(\d+(?:\.\d+)?)\s*(?:ml|m|mts?|metros?(?:\s+lineales)?)/);
   if (lin) {
     const l = Number(lin[1]);
@@ -181,7 +199,61 @@ function extractOpeningsDiscount(raw: string): number {
   return desc;
 }
 
-/** Interpreta un pedido en lenguaje natural usando los coeficientes locales verificados. */
+function getRatesWithFallback(settings: CalcSettings): {
+  oficialH: number;
+  ayudanteH: number;
+  usoRefMo: boolean;
+} {
+  const catOf = CATEGORIAS_UOCRA.find((c) => c.clave === "oficial");
+  const catAy = CATEGORIAS_UOCRA.find((c) => c.clave === "ayudante");
+  const refOf = (catOf && valorHora(catOf, "A", false)) || 5000;
+  const refAy = (catAy && valorHora(catAy, "A", false)) || 4200;
+  const oficialH = settings.valorHoraOficial > 0 ? settings.valorHoraOficial : refOf;
+  const ayudanteH = settings.valorHoraAyudante > 0 ? settings.valorHoraAyudante : refAy;
+  return {
+    oficialH,
+    ayudanteH,
+    usoRefMo: settings.valorHoraOficial <= 0 || settings.valorHoraAyudante <= 0,
+  };
+}
+
+export function estimarPresupuestoRapido(
+  pedido: ConsolidatedLine[],
+  horasOficial: number,
+  horasAyudante: number,
+  settings: CalcSettings,
+): PresupuestoEstimado {
+  let materialesArs = 0;
+  let usoRefMat = false;
+  for (const item of pedido) {
+    const userPrice = settings.precios[item.key] ?? 0;
+    if (userPrice > 0) {
+      materialesArs += item.comercial.cantidad * userPrice;
+    } else {
+      const ref = referenciaDe(item.key);
+      if (ref) {
+        materialesArs +=
+          item.comercial.cantidad * precioComercial(item.key, ref.precioUnidadBase, settings);
+        usoRefMat = true;
+      }
+    }
+  }
+  const { oficialH, ayudanteH, usoRefMo } = getRatesWithFallback(settings);
+  const manoObraArs = horasOficial * oficialH + horasAyudante * ayudanteH;
+  const costoDirectoArs = materialesArs + manoObraArs;
+  // +12% gastos generales + 15% beneficio comercial estándar
+  const factorComercial = 1.12 * 1.15;
+  return {
+    materialesArs: Math.round(materialesArs),
+    manoObraArs: Math.round(manoObraArs),
+    costoDirectoArs: Math.round(costoDirectoArs),
+    precioClienteCompletoArs: Math.round(costoDirectoArs * factorComercial),
+    precioClienteSoloMoArs: Math.round(manoObraArs * factorComercial),
+    usoReferencias: usoRefMat || usoRefMo,
+  };
+}
+
+/** Interpreta un pedido de cálculo o presupuesto de tarea usando los coeficientes locales verificados. */
 export function responderConsultaObra(
   pregunta: string,
   settings: CalcSettings,
@@ -190,9 +262,14 @@ export function responderConsultaObra(
   if (!clean) return null;
   const s = norm(clean);
 
+  // Evitar confundir consultas administrativas ("vencimiento", "recordatorio", "empleados") con tareas constructivas
+  if (/\bvencimientos?\b|\brecordatorios?\b|\bagenda\b|\bcitas?\b|\bempleados?\b|\bjornal(?:es)?\b|\bsaldo\s+de\s+caja\b/.test(s)) {
+    return null;
+  }
+
   const dims = extractDimensions(clean);
   const quiereHidrofugo = /hidrofug|azotad|humedad|impermeab/.test(s);
-  const quiereEncadenado = /encadenad|viga/.test(s);
+  const quiereEncadenado = /\bencadenad|\bvigas?\b/.test(s);
 
   let titulo = "Cálculo de obra";
   let patch: Cantidades = {};
@@ -200,20 +277,20 @@ export function responderConsultaObra(
   let resumenMedidas = "";
   let aviso: string | undefined;
 
-  const isPared = /pared|muro|tabique|ladrill/.test(s);
-  const isPlatea = /platea/.test(s);
-  const isContrapiso = /contrapiso/.test(s);
-  const isRevoque = /revoq|grueso|fino|azotad/.test(s);
-  const isCarpeta = /carpeta/.test(s);
-  const isViga = /(viga|encadenad|columna)/.test(s) && !isPared;
-  const isTecho = /techo|chapa/.test(s);
-  const isPiso = /piso|ceramic|porcelanat/.test(s);
-  const isPintura = /pintur|latex|esmalte|pintar/.test(s);
-  const isCimiento = /cimient|zapata/.test(s);
-  const isLosa = /losa|viguet/.test(s);
+  const isPared = /\bpared(?:es)?\b|\bmuros?\b|\btabiques?\b|\bladrillos?\b/.test(s);
+  const isPlatea = /\bplateas?\b/.test(s);
+  const isContrapiso = /\bcontrapisos?\b/.test(s);
+  const isRevoque = /\brevoqu|\bgrueso\b|\bfino\b|\bazotad/.test(s);
+  const isCarpeta = /\bcarpetas?\b/.test(s);
+  const isViga = /(\bvigas?\b|\bencadenad|\bcolumnas?\b)/.test(s) && !isPared;
+  const isTecho = /\btechos?\b|\bchapas?\b/.test(s);
+  const isPiso = /\bpisos?\b|\bceramic|\bporcelanat/.test(s);
+  const isPintura = /\bpintur|\blatex\b|\besmalte\b|\bpintar\b/.test(s);
+  const isCimiento = /\bcimientos?\b|\bzapatas?\b/.test(s);
+  const isLosa = /\blosas?\b|\bviguet/.test(s);
   const isCapaAisladora = /capa\s+aisladora|cajon\s+hidrofug/.test(s);
-  const isMembrana = /membrana/.test(s);
-  const isCielorraso = /cielorras|durlock|knauf|yeso/.test(s);
+  const isMembrana = /\bmembranas?\b/.test(s);
+  const isCielorraso = /\bcielorras|\bdurlock\b|\bknauf\b|\byeso\b/.test(s);
 
   const descuento = isPared || isRevoque || isPintura ? extractOpeningsDiscount(clean) : 0;
   const area = dims ? Math.max(0.5, dims.l * dims.h - descuento) : 0;
@@ -221,14 +298,14 @@ export function responderConsultaObra(
   if (isPared) {
     let taskId = "mamp_cer_12_noport";
     let label = "Pared de ladrillo hueco 12×18×33";
-    if (/18/.test(s)) {
+    if (/\b18\b/.test(s)) {
       taskId = /portante/.test(s) ? "mamp_cer_18_port" : "mamp_cer_18_noport";
       label = /portante/.test(s)
         ? "Pared de ladrillo portante 18×19×33"
         : "Pared de ladrillo hueco 18×18×33";
     } else if (/comun/.test(s)) {
-      taskId = /20|0\.20/.test(s) ? "mamp_comun_020" : "mamp_comun_015";
-      label = /20|0\.20/.test(s)
+      taskId = /\b20\b|0\.20/.test(s) ? "mamp_comun_020" : "mamp_comun_015";
+      label = /\b20\b|0\.20/.test(s)
         ? "Pared de ladrillo común 0,20 m"
         : "Pared de ladrillo común 0,15 m";
     } else if (/portante/.test(s)) {
@@ -238,7 +315,7 @@ export function responderConsultaObra(
 
     const m2 = dims ? area : 10;
     const largo = dims ? (dims.isArea ? Math.sqrt(dims.l) : dims.l) : 4;
-    if (!dims) aviso = "No indicaste medidas: usé 10 m² de ejemplo. Probá escribir ej. “pared de 8 × 2,60”.";
+    if (!dims) aviso = "No indicaste medidas: usé 10 m² de ejemplo. Probá decir ej. “pared de 8 por 2,60”.";
     titulo = label;
     resumenMedidas = dims
       ? `${fmtNum(m2, 2)} m²${descuento > 0 ? ` (descontando ${fmtNum(descuento, 2)} m² de aberturas)` : ""}`
@@ -267,7 +344,7 @@ export function responderConsultaObra(
     }
   } else if (isPlatea) {
     const m2 = dims ? area : 60;
-    if (!dims) aviso = "No indicaste medidas: usé 60 m² de ejemplo (ej. “platea de 6 × 10”).";
+    if (!dims) aviso = "No indicaste medidas: usé 60 m² de ejemplo (ej. “platea de 6 por 10”).";
     titulo = "Platea de H° A° H21";
     resumenMedidas = `${fmtNum(m2, 2)} m²`;
     patch = { platea_h21: m2 };
@@ -378,7 +455,11 @@ export function responderConsultaObra(
     resumenMedidas = `${fmtNum(m2, 2)} m²`;
     patch = { [esExt ? "pintura_latex_ext" : "pintura_latex_int"]: m2 };
   } else if (isCimiento) {
-    const m3 = dims ? (dims.isLinear ? Math.max(0.5, dims.l * 0.4 * 0.6) : Math.max(0.5, area * 0.5)) : 3;
+    const m3 = dims
+      ? dims.isLinear
+        ? Math.max(0.5, dims.l * 0.4 * 0.6)
+        : Math.max(0.5, area * 0.5)
+      : 3;
     if (!dims) aviso = "No indicaste medidas: usé 3 m³ de ejemplo (ej. “cimiento de 12 metros”).";
     const arm = /zapata|armad|hierro/.test(s);
     titulo = arm ? "Zapata corrida de H° A°" : "Cimientos de H° simple";
@@ -434,8 +515,10 @@ export function responderConsultaObra(
   const pedido = consolidate(resultados, settings);
   const horasOficial = resultados.reduce((acc, r) => acc + r.horasOficial, 0);
   const horasAyudante = resultados.reduce((acc, r) => acc + r.horasAyudante, 0);
+  const presupuesto = estimarPresupuestoRapido(pedido, horasOficial, horasAyudante, settings);
 
   return {
+    kind: "calculo",
     pregunta: clean,
     titulo,
     resumenMedidas,
@@ -444,11 +527,235 @@ export function responderConsultaObra(
     recetas,
     horasOficial,
     horasAyudante,
+    presupuesto,
     ...(aviso ? { aviso } : {}),
   };
 }
 
-/** Construye un prompt técnico listo para pegar en Gemini y abrirlo en otra pestaña. */
+/** Responde consultas operativas (vencimientos, agenda, pagos a empleados, caja) y técnicas de mezclas. */
+export function responderConsultaCompleta(
+  pregunta: string,
+  state: AppState,
+): RespuestaAsistente | null {
+  const clean = pregunta.trim();
+  if (!clean) return null;
+  const s = norm(clean);
+  const hoy = hoyFecha();
+
+  // 1) Vencimientos, recordatorios, citas y agenda
+  if (
+    /\bvencimientos?\b|\brecordatorios?\b|\bagenda\b|\bcitas?\b|\bvisitas?\b|\bpendientes?\s+(?:de\s+)?hoy\b|\bhoy\s+tengo\b|\bpara\s+hoy\b|\bpara\s+manana\b/.test(
+      s,
+    )
+  ) {
+    const soloHoy = /\bhoy\b/.test(s);
+    const soloManana = /\bmanana\b/.test(s);
+    const horizonte = soloHoy ? 0 : soloManana ? 1 : 14;
+    const venc = proximosVencimientos(state.obras, horizonte, hoy).filter((v) =>
+      soloManana ? v.dias === 1 : true,
+    );
+    const pagosPend = pendientes(state.obras, "egreso", hoy).filter((p) =>
+      soloHoy ? p.dias !== null && p.dias <= 0 : soloManana ? p.dias === 1 : p.dias === null || p.dias <= 14,
+    );
+    const cobrosPend = pendientes(state.obras, "ingreso", hoy).filter((p) =>
+      soloHoy ? p.dias !== null && p.dias <= 0 : soloManana ? p.dias === 1 : p.dias === null || p.dias <= 14,
+    );
+
+    const bullets: string[] = [];
+    for (const v of venc.slice(0, 8)) {
+      const cuando = v.dias < 0 ? `Vencido (${v.recordatorio.fecha})` : v.dias === 0 ? "Hoy" : `En ${v.dias} d (${v.recordatorio.fecha})`;
+      bullets.push(`📅 ${cuando}: ${v.recordatorio.titulo} — ${v.obraNombre}${v.recordatorio.hora ? ` (${v.recordatorio.hora} hs)` : ""}`);
+    }
+    for (const p of pagosPend.slice(0, 6)) {
+      bullets.push(`💸 Por pagar: ${p.movimiento.concepto || p.movimiento.contra || "Pago"} (${fmtMoney(p.movimiento.monto)}) — ${p.obraNombre}`);
+    }
+    for (const c of cobrosPend.slice(0, 4)) {
+      bullets.push(`💰 Por cobrar: ${c.movimiento.concepto || c.movimiento.contra || "Cobro"} (${fmtMoney(c.movimiento.monto)}) — ${c.obraNombre}`);
+    }
+
+    const etiquetaTiempo = soloHoy ? "para hoy (y atrasados)" : soloManana ? "para mañana" : "en los próximos 14 días";
+    return {
+      kind: "operativo",
+      pregunta: clean,
+      titulo: `Agenda y vencimientos ${etiquetaTiempo}`,
+      resumenMedidas: `${venc.length} recordatorios · ${pagosPend.length} pagos pendientes · ${cobrosPend.length} cobros pendientes`,
+      textoRespuesta:
+        bullets.length === 0
+          ? `No tenés recordatorios ni pagos con vencimiento registrados ${etiquetaTiempo}.`
+          : `Encontré estos compromisos ${etiquetaTiempo}:`,
+      bullets,
+      patch: {},
+      pedido: [],
+      recetas: [],
+      horasOficial: 0,
+      horasAyudante: 0,
+    };
+  }
+
+  // 2) Empleados, jornales, pagos a personal y escala UOCRA
+  if (/\bempleados?\b|\bjornal(?:es)?\b|\bpersonal\b|\bsueldos?\b|\buocra\b|\bcuadrillas?\b/.test(s)) {
+    const activos = state.empleados.filter((e) => e.activo);
+    const pagosPend = state.pagosEmpleados.filter((p) => !p.pagado);
+    const pagosHechos = state.pagosEmpleados.filter((p) => p.pagado);
+    const totalPend = pagosPend.reduce((acc, p) => acc + p.monto, 0);
+    const totalPagado = pagosHechos.reduce((acc, p) => acc + p.monto, 0);
+
+    const catOf = CATEGORIAS_UOCRA.find((c) => c.clave === "oficial");
+    const catAy = CATEGORIAS_UOCRA.find((c) => c.clave === "ayudante");
+    const uocraOfDia = catOf ? valorDia(catOf, "A", false) : null;
+    const uocraAyDia = catAy ? valorDia(catAy, "A", false) : null;
+
+    const bullets: string[] = [
+      `👷 Empleados activos: ${activos.length} (${state.empleados.length} registrados en total).`,
+      `✅ Total abonado a personal: ${fmtMoney(totalPagado)} (${pagosHechos.length} liquidaciones).`,
+      `⏳ Pendiente de pago a personal: ${fmtMoney(totalPend)} (${pagosPend.length} pendientes).`,
+    ];
+    if (uocraOfDia && uocraAyDia) {
+      bullets.push(
+        `📋 Referencia UOCRA Zona A (${EDICION_REFERENCIAS}): Oficial ${fmtMoney(Math.round(uocraOfDia))}/día · Ayudante ${fmtMoney(Math.round(uocraAyDia))}/día.`,
+      );
+    }
+    for (const p of pagosPend.slice(0, 5)) {
+      const emp = state.empleados.find((e) => e.id === p.empleadoId);
+      bullets.push(`• Pendiente: ${emp?.nombre ?? "Empleado"} — ${fmtMoney(p.monto)} (${p.diasTrabajados} días · ${p.fecha})`);
+    }
+
+    return {
+      kind: "operativo",
+      pregunta: clean,
+      titulo: "Estado de personal, pagos y referencia UOCRA",
+      resumenMedidas: `${activos.length} activos · Pendiente ${fmtMoney(totalPend)}`,
+      textoRespuesta: "Resumen actual de tu equipo y jornales registrados:",
+      bullets,
+      patch: {},
+      pedido: [],
+      recetas: [],
+      horasOficial: 0,
+      horasAyudante: 0,
+    };
+  }
+
+  // 3) Caja, finanzas, obras activas, por cobrar y por pagar
+  if (
+    /\bcaja\b|\bfinanzas?\b|\bpor\s+cobrar\b|\bpor\s+pagar\b|\bsaldo\b|\bresumen\s+de\s+obras?\b|\bobras?\s+activas?\b/.test(
+      s,
+    )
+  ) {
+    const cartera = resumenCartera(state.obras, hoy);
+    const activas = state.obras.filter((o) => o.estado !== "entregado");
+    const riesgo = obrasEnRiesgo(state.obras);
+    const bullets: string[] = [
+      `🏗️ Obras activas: ${activas.length} (de ${state.obras.length} totales).`,
+      `💵 Saldo de caja actual: ${fmtMoney(cartera.resultado)} (cobrado ${fmtMoney(cartera.cobrado)} − pagado ${fmtMoney(cartera.pagado)}).`,
+      `📥 Pendiente por cobrar a clientes: ${fmtMoney(cartera.porCobrar)}.`,
+      `📤 Pendiente por pagar (proveedores/personal): ${fmtMoney(cartera.porPagar)}.`,
+    ];
+    for (const r of riesgo.slice(0, 3)) {
+      bullets.push(
+        `⚠️ Atención en “${r.obra.nombre}”: avance ${fmtNum(r.avance, 0)}% vs. gasto ${fmtNum(r.gastado, 0)}%.`,
+      );
+    }
+    return {
+      kind: "operativo",
+      pregunta: clean,
+      titulo: "Resumen de obras, cobros y saldo de caja",
+      resumenMedidas: `Caja ${fmtMoney(cartera.resultado)} · ${activas.length} obras activas`,
+      textoRespuesta: "Estado financiero consolidado de tus obras:",
+      bullets,
+      patch: {},
+      pedido: [],
+      recetas: [],
+      horasOficial: 0,
+      horasAyudante: 0,
+    };
+  }
+
+  // 4) Preguntas técnicas de proporciones, dosajes, mezclas o preparación (sin medidas de obra)
+  const preguntaTecnica =
+    /\bcomo\s+prepar|\bproporcion|\bdosaje|\bmezcla\s+para\b|\bcuanto\s+rinde\b|\bcomo\s+curar\b|\brecomendacion/.test(
+      s,
+    ) && !extractDimensions(clean);
+
+  if (preguntaTecnica) {
+    const h21 = DOSAJES_HORMIGON.h21;
+    const h17 = DOSAJES_HORMIGON.h17;
+    const est = DOSAJES_HORMIGON["1:3:3"];
+    const bullets: string[] = [
+      `🧱 Asiento de ladrillos comunes / huecos: 1 balde cemento : 1 cal hidratada : 3 arena gruesa (en muros portantes reforzar a 1 : 1/2 : 3).`,
+      `💧 Azotado hidrófugo / capa aisladora: 1 balde cemento : 3 arena + hidrófugo diluido al 10% en el agua de empaste (1 L de hidrófugo cada 10 L de agua).`,
+      `🪣 Revoque grueso: 1/4 cemento : 1 cal : 3 arena gruesa · Revoque fino: 1/4 cemento : 1 cal aérea : 3 arena fina zarandeada.`,
+      `🏗️ Hormigón estructural 1:3:3 (encadenados/vigas): ${est.cemento} kg cemento (6 bolsas de 50 kg), ${est.arena_gruesa} kg arena y ${est.piedra} kg piedra por m³.`,
+      `🏢 Hormigón H-21 en obra (plateas/losas): 1 : 2 : 3 → ${h21.cemento} kg cemento (7 bolsas de 50 kg), ${h21.arena_gruesa} kg arena, ${h21.piedra} kg piedra y ~${h21.agua} L agua por m³.`,
+      `🪨 Hormigón H-17: ${h17.cemento} kg cemento, ${h17.arena_gruesa} kg arena, ${h17.piedra} kg piedra por m³ · Contrapiso H° pobre: 1/4 cemento : 1 cal : 4 arena : 8 cascote.`,
+      `🚿 Curado recomendado: mantener húmedas carpetas, plateas y losas al menos 48 a 72 h (ideal 7 días en verano) para evitar fisuras por retracción.`,
+    ];
+    return {
+      kind: "tecnico",
+      pregunta: clean,
+      titulo: "Guía rápida de mezclas, proporciones y dosajes en obra",
+      resumenMedidas: "Proporciones prácticas en baldes y por m³",
+      textoRespuesta:
+        "Acá tenés las proporciones estándar verificadas de albañilería y hormigón. Si querés una consulta más específica, tocá “Ampliar con IA Gemini”:",
+      bullets,
+      patch: {},
+      pedido: [],
+      recetas: [],
+      horasOficial: 0,
+      horasAyudante: 0,
+    };
+  }
+
+  // 5) Cálculo constructivo + presupuesto estimado
+  return responderConsultaObra(clean, state.settings);
+}
+
+/** Construye un resumen compacto y anónimo del estado de la app para darle contexto seguro a Gemini. */
+export function buildSafeAppSnapshotForAi(state: AppState): string {
+  const hoy = hoyFecha();
+  const cartera = resumenCartera(state.obras, hoy);
+  const venc = proximosVencimientos(state.obras, 7, hoy);
+  const pagosEmpPend = state.pagosEmpleados.filter((p) => !p.pagado);
+  const pagosObraPend = pendientes(state.obras, "egreso", hoy);
+  const cobrosObraPend = pendientes(state.obras, "ingreso", hoy);
+  const catOf = CATEGORIAS_UOCRA.find((c) => c.clave === "oficial");
+  const catAy = CATEGORIAS_UOCRA.find((c) => c.clave === "ayudante");
+  const uocraOf = catOf ? valorDia(catOf, "A", false) : null;
+  const uocraAy = catAy ? valorDia(catAy, "A", false) : null;
+
+  return [
+    `Fecha local hoy: ${hoy}.`,
+    `Obras activas: ${state.obras.filter((o) => o.estado !== "entregado").length} de ${state.obras.length}.`,
+    `Caja: saldo ${fmtMoney(cartera.resultado)} (cobrado ${fmtMoney(cartera.cobrado)}, pagado ${fmtMoney(cartera.pagado)}, por cobrar ${fmtMoney(cartera.porCobrar)}, por pagar ${fmtMoney(cartera.porPagar)}).`,
+    `Empleados activos: ${state.empleados.filter((e) => e.activo).length}. Liquidaciones pendientes a empleados: ${pagosEmpPend.length} por ${fmtMoney(pagosEmpPend.reduce((s, p) => s + p.monto, 0))}.`,
+    `Referencia UOCRA Zona A (${EDICION_REFERENCIAS}): Oficial ${uocraOf ? fmtMoney(Math.round(uocraOf)) : "s/d"}/día, Ayudante ${uocraAy ? fmtMoney(Math.round(uocraAy)) : "s/d"}/día.`,
+    `Recordatorios próximos (7 días): ${
+      venc.length === 0
+        ? "ninguno"
+        : venc
+            .slice(0, 6)
+            .map((v) => `[${v.recordatorio.fecha}${v.recordatorio.hora ? ` ${v.recordatorio.hora}` : ""}] ${v.recordatorio.titulo} (${v.obraNombre})`)
+            .join("; ")
+    }.`,
+    `Pagos pendientes en obras: ${
+      pagosObraPend.length === 0
+        ? "ninguno"
+        : pagosObraPend
+            .slice(0, 5)
+            .map((p) => `${p.movimiento.concepto || "Pago"} ${fmtMoney(p.movimiento.monto)} (${p.obraNombre}${p.movimiento.vencimiento ? `, vence ${p.movimiento.vencimiento}` : ""})`)
+            .join("; ")
+    }.`,
+    `Cobros pendientes en obras: ${
+      cobrosObraPend.length === 0
+        ? "ninguno"
+        : cobrosObraPend
+            .slice(0, 4)
+            .map((c) => `${c.movimiento.concepto || "Cobro"} ${fmtMoney(c.movimiento.monto)} (${c.obraNombre})`)
+            .join("; ")
+    }.`,
+  ].join("\n");
+}
+
+/** Construye un prompt técnico listo para pegar en Gemini externo si el usuario lo prefiere. */
 export function buildGeminiPrompt(params: {
   titulo: string;
   resumenMedidas: string;
@@ -462,8 +769,12 @@ export function buildGeminiPrompt(params: {
     `- Tarea: ${params.titulo}`,
     `- Medidas: ${params.resumenMedidas}`,
     ``,
-    `Mi calculadora arrojó esta lista comercial estimada:`,
-    ...params.pedido.map((it) => `- ${MATERIALES[it.key].nombre}: ${formatCompraCorralon(it)}`),
+    ...(params.pedido.length > 0
+      ? [
+          `Mi calculadora arrojó esta lista comercial estimada:`,
+          ...params.pedido.map((it) => `- ${MATERIALES[it.key].nombre}: ${formatCompraCorralon(it)}`),
+        ]
+      : []),
     ...(params.recetas.length > 0
       ? [
           ``,
@@ -471,13 +782,17 @@ export function buildGeminiPrompt(params: {
           ...params.recetas.map((r) => `- ${r.titulo}: ${r.proporcion}`),
         ]
       : []),
+    ...(params.horasOficial + params.horasAyudante > 0
+      ? [
+          ``,
+          `Mano de obra estimada: ${fmtNum(params.horasOficial, 1)} h oficial / ${fmtNum(params.horasAyudante, 1)} h ayudante.`,
+        ]
+      : []),
     ``,
-    `Mano de obra estimada: ${fmtNum(params.horasOficial, 1)} h oficial / ${fmtNum(params.horasAyudante, 1)} h ayudante.`,
-    ``,
-    `Decime en lenguaje claro de obra:`,
-    `1) Consejos prácticos y errores comunes a evitar al ejecutar esta tarea.`,
+    `Decime en lenguaje claro de obra en Argentina:`,
+    `1) Consejos prácticos y errores comunes a evitar.`,
     `2) Cómo organizar los pastones (en baldes de albañil de 10 L) y orden de trabajo.`,
-    `3) Si falta algún insumo menor que convenga sumar antes de ir al corralón.`,
+    `3) Si falta algún insumo menor antes de comprar en el corralón.`,
   ];
   return lineas.join("\n");
 }

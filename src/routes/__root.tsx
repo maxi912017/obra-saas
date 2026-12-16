@@ -9,7 +9,7 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { Bell, LayoutGrid, X } from "lucide-react";
+import { Bell, LayoutGrid, Sparkles, X } from "lucide-react";
 
 import appCss from "../styles.css?url";
 import { hydrateStore, useAppState } from "../lib/obras-store";
@@ -22,6 +22,7 @@ import {
   requestNotificationPermission,
 } from "../lib/notifications";
 import { isSupabaseConfigured } from "../lib/supabase";
+import { AsistenteObraModal } from "@/components/app/AsistenteObraModal";
 import { AuthGate, LicenseBadge, TrialBanner } from "@/components/app/AuthGate";
 import { InstallAppButton } from "@/components/app/InstallAppButton";
 import { PrivacyToggle } from "@/components/app/PrivacyToggle";
@@ -173,12 +174,26 @@ function RootComponent() {
             <AppSidebar />
             <div className="flex min-w-0 flex-1 flex-col">
               <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur print:hidden">
-                <SidebarTrigger />
-                <div className="h-5 w-px bg-border" />
-                <span className="truncate font-display text-base font-bold tracking-wide">
+                <SidebarTrigger className="shrink-0" />
+                <div className="h-5 w-px shrink-0 bg-border" />
+                <span className="shrink-0 font-display text-base font-bold tracking-wide">
                   Obra<span className="font-sans text-xs font-bold uppercase tracking-[0.2em] text-muted-foreground">Pro</span>
                 </span>
-                <div className="ml-auto flex items-center gap-1.5">
+                <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+                  <AsistenteObraModal
+                    trigger={
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1 px-2 text-xs"
+                        title="Abrir Asistente de Obra (Voz, Cálculos, Presupuestos y Agenda)"
+                      >
+                        <Sparkles className="h-3.5 w-3.5 text-primary" />
+                        <span className="hidden sm:inline">Asistente</span>
+                      </Button>
+                    }
+                  />
                   <InstallAppButton appName="ObraPro" />
                   <Button asChild variant="ghost" size="sm" className="hidden h-8 gap-1.5 px-2 text-xs sm:inline-flex">
                     <a

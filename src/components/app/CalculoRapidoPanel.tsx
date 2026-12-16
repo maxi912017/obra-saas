@@ -3,11 +3,13 @@ import { toast } from "sonner";
 import {
   BrickWall,
   Columns3,
+  DollarSign,
   Droplets,
   Grid2x2,
   Home,
   Layers,
   MessageCircle,
+  Mic,
   PaintBucket,
   PlusCircle,
   Send,
@@ -15,6 +17,7 @@ import {
   Square,
   Wrench,
 } from "lucide-react";
+import { AsistenteObraModal } from "@/components/app/AsistenteObraModal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -28,15 +31,18 @@ import {
 } from "@/components/ui/select";
 import { calcAll, consolidate, type CalcSettings, type Cantidades } from "@/lib/computo/calc";
 import { MATERIALES } from "@/lib/computo/data";
-import { fmtNum } from "@/lib/format";
+import { fmtMoney, fmtNum } from "@/lib/format";
 import {
   abrirEnGemini,
   buildGeminiPrompt,
+  estimarPresupuestoRapido,
   formatCompraCorralon,
-  responderConsultaObra,
+  responderConsultaCompleta,
+  type PresupuestoEstimado,
   type RecetaMezcla,
   type RespuestaAsistente,
 } from "@/lib/obra-assistant";
+import { useAppState } from "@/lib/obras-store";
 
 type TipoRapido =
   | "pared"
@@ -181,6 +187,7 @@ export function CalculoRapidoPanel({
   settings: CalcSettings;
   onApplyPatch: (patch: Cantidades) => void;
 }) {
+  const appState = useAppState();
   const [consulta, setConsulta] = useState("");
   const [respuesta, setRespuesta] = useState<RespuestaAsistente | null>(null);
 
@@ -193,10 +200,10 @@ export function CalculoRapidoPanel({
   const [incluirEncadenado, setIncluirEncadenado] = useState(false);
 
   const enviarConsulta = (texto: string) => {
-    const res = responderConsultaObra(texto, settings);
+    const res = responderConsultaCompleta(texto, appState);
     if (!res) {
       toast.error(
-        "No reconocí la tarea. Probá escribir ej. “pared de 8 x 2,60”, “platea de 6 x 10” o “revoque exterior”.",
+        "No reconocí la tarea. Tocá “Voz e IA completa” para hacer consultas abiertas o dictar por micrófono.",
       );
       return;
     }
@@ -270,6 +277,11 @@ export function CalculoRapidoPanel({
   const pedido = useMemo(() => consolidate(resultados, settings), [resultados, settings]);
   const horasOf = resultados.reduce((s, r) => s + r.horasOficial, 0);
   const horasAy = resultados.reduce((s, r) => s + r.horasAyudante, 0);
+  const presupuestoActual = useMemo(
+    () =>
+      pedido.length > 0 ? estimarPresupuestoRapido(pedido, horasOf, horasAy, settings) : null,
+    [pedido, horasOf, horasAy, settings],
+  );
   const recetas = getRecetas(tipo, variante, incluirHidrofugo, incluirEncadenado);
 
   const compartirWhatsapp = (data: {
@@ -279,6 +291,7 @@ export function CalculoRapidoPanel({
     mezclas: RecetaMezcla[];
     hOf: number;
     hAy: number;
+    presup?: PresupuestoEstimado | null | undefined;
   }) => {
     if (data.items.length === 0) return;
     const lineas = [
@@ -287,6 +300,14 @@ export function CalculoRapidoPanel({
       "",
       "*Materiales estimados para comprar:*",
       ...data.items.map((it) => `• ${MATERIALES[it.key].nombre}: ${formatCompraCorralon(it)}`),
+      ...(data.presup
+        ? [
+            "",
+            "*Presupuesto orientativo:*",
+            `• Trabajo completo (Mat. + M.O.): ${fmtMoney(data.presup.precioClienteCompletoArs)}`,
+            `• Solo Mano de Obra: ${fmtMoney(data.presup.precioClienteSoloMoArs)}`,
+          ]
+        : []),
       ...(data.mezclas.length > 0
         ? [
             "",
@@ -333,13 +354,22 @@ export function CalculoRapidoPanel({
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 shadow-card">
-        <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-primary" />
-          <h2 className="text-base font-bold">Asistente de obra (instantáneo y sin costo)</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-primary" />
+            <h2 className="text-base font-bold">Asistente de obra (Cálculos, Presupuestos y Voz)</h2>
+          </div>
+          <AsistenteObraModal
+            trigger={
+              <Button type="button" variant="outline" size="sm" className="bg-background">
+                <Mic className="h-3.5 w-3.5 text-primary" /> Voz e IA completa
+              </Button>
+            }
+          />
         </div>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          Escribí qué necesitás calcular y el asistente consulta las tablas técnicas internas de la
-          app para devolverte materiales, mezclas en baldes y mano de obra al instante.
+          Escribí o dictá por micrófono qué necesitás calcular o presupuestar (materiales, mezclas
+          en baldes, mano de obra, vencimientos o pagos).
         </p>
 
         <form
@@ -416,22 +446,57 @@ export function CalculoRapidoPanel({
                       mezclas: respuesta.recetas,
                       hOf: respuesta.horasOficial,
                       hAy: respuesta.horasAyudante,
+                      presup: respuesta.presupuesto,
                     })
                   }
                 >
                   <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
                 </Button>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    onApplyPatch(respuesta.patch);
-                    toast.success("Cargado en el cómputo completo.");
-                  }}
-                >
-                  <PlusCircle className="h-3.5 w-3.5" /> Cargar
-                </Button>
+                {Object.keys(respuesta.patch).length > 0 && (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      onApplyPatch(respuesta.patch);
+                      toast.success("Cargado en el cómputo completo.");
+                    }}
+                  >
+                    <PlusCircle className="h-3.5 w-3.5" /> Cargar
+                  </Button>
+                )}
               </div>
             </div>
+
+            {respuesta.textoRespuesta && (
+              <p className="rounded-lg border bg-muted/20 p-2.5 text-xs">{respuesta.textoRespuesta}</p>
+            )}
+            {respuesta.bullets && respuesta.bullets.length > 0 && (
+              <ul className="space-y-1 rounded-lg border bg-muted/20 p-2.5 text-xs">
+                {respuesta.bullets.map((b, i) => (
+                  <li key={i}>{b}</li>
+                ))}
+              </ul>
+            )}
+
+            {respuesta.presupuesto && (
+              <div className="grid grid-cols-1 gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs sm:grid-cols-2">
+                <div>
+                  <span className="block text-[11px] text-muted-foreground">
+                    Presupuesto trabajo completo
+                  </span>
+                  <b className="text-sm text-primary">
+                    {fmtMoney(respuesta.presupuesto.precioClienteCompletoArs)}
+                  </b>
+                </div>
+                <div>
+                  <span className="block text-[11px] text-muted-foreground">
+                    Presupuesto solo Mano de Obra
+                  </span>
+                  <b className="text-sm">
+                    {fmtMoney(respuesta.presupuesto.precioClienteSoloMoArs)}
+                  </b>
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {respuesta.pedido.map((it) => (
@@ -680,6 +745,7 @@ export function CalculoRapidoPanel({
                       mezclas: recetas,
                       hOf: horasOf,
                       hAy: horasAy,
+                      presup: presupuestoActual,
                     })
                   }
                 >
@@ -722,6 +788,32 @@ export function CalculoRapidoPanel({
                   <b>{fmtNum(horasAy, 1)} h</b> ayudante (referencia aprox.{" "}
                   <b>{fmtNum((horasOf + horasAy) / 8, 1)} jornales</b> de 8 h).
                 </p>
+
+                {presupuestoActual && (
+                  <div className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs">
+                    <p className="mb-1.5 flex items-center gap-1 font-bold text-emerald-800 dark:text-emerald-300">
+                      <DollarSign className="h-3.5 w-3.5" /> Presupuesto orientativo al cliente
+                    </p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <div className="rounded-md border bg-background/90 px-2.5 py-1.5">
+                        <span className="block text-[11px] text-muted-foreground">
+                          Trabajo completo (Materiales + M.O.)
+                        </span>
+                        <b className="text-sm text-primary">
+                          {fmtMoney(presupuestoActual.precioClienteCompletoArs)}
+                        </b>
+                      </div>
+                      <div className="rounded-md border bg-background/90 px-2.5 py-1.5">
+                        <span className="block text-[11px] text-muted-foreground">
+                          Solo Mano de Obra
+                        </span>
+                        <b className="text-sm">
+                          {fmtMoney(presupuestoActual.precioClienteSoloMoArs)}
+                        </b>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </>
             )}
           </div>

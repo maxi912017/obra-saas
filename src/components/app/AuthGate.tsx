@@ -117,9 +117,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
         if (modoAuth === "registro") {
           const data = await signUpWithEmailCloud(email, password, nombre || email.split("@")[0] || "Usuario");
           if (!data.session) {
-            toast.success("Cuenta creada. Revisá tu correo para confirmar el acceso y entrar con 7 días de prueba.");
+            toast.success(
+              `Cuenta creada. Revisá tu correo para confirmar el acceso y entrar con ${pricing.trialDays} días de prueba.`,
+            );
           } else {
-            toast.success("Cuenta creada con 7 días de prueba gratis.");
+            toast.success(`Cuenta creada con ${pricing.trialDays} días de prueba gratis.`);
           }
         } else {
           await signInWithEmailCloud(email, password);
@@ -159,8 +161,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
             </div>
             <h1 className="font-display text-2xl font-bold">ObraPro · Gestión de Obras</h1>
             <p className="text-xs text-muted-foreground">
-              Creá tu cuenta gratis con 7 días de prueba o ingresá con tu suscripción activa. Tus
-              obras y finanzas quedan cifradas y aisladas por cuenta.
+              Creá tu cuenta gratis con {pricing.trialDays} días de prueba o ingresá con tu
+              suscripción activa. Tus obras y finanzas quedan cifradas y aisladas por cuenta.
             </p>
           </div>
 
@@ -501,14 +503,16 @@ export function LicenseBadge() {
   return (
     <div
       className={cn(
-        "inline-flex h-8 items-center gap-2 rounded-md border px-2.5 text-xs font-medium",
+        alerta ? "hidden md:inline-flex" : "inline-flex",
+        "h-8 items-center gap-1.5 rounded-md border px-2 text-xs font-medium sm:gap-2 sm:px-2.5",
         alerta
           ? "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
           : "bg-card text-muted-foreground",
       )}
     >
       <CalendarClock className="h-3.5 w-3.5 shrink-0" />
-      <span className="whitespace-nowrap">{texto}</span>
+      <span className="hidden whitespace-nowrap sm:inline">{texto}</span>
+      {!alerta && <span className="whitespace-nowrap sm:hidden">{days}d</span>}
       {alerta && (
         <a
           href={portalRenewUrl}
