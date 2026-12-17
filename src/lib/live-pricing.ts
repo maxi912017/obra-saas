@@ -12,16 +12,22 @@ export interface LivePlan {
 
 export interface LiveAppPricing {
   trialDays: number;
+  watermarkOnTrial: boolean;
   plans: LivePlan[];
 }
 
 const DEFAULT_PRICING: LiveAppPricing = {
-  trialDays: 7,
+  trialDays: 3,
+  watermarkOnTrial: false,
   plans: [
-    { id: "mensual_30", label: "Pase 30 días", priceArs: 25000, days: 30, badge: "Más elegido" },
-    { id: "trimestral_90", label: "Pack 90 días", priceArs: 65000, days: 90, badge: "Ahorrás 13%" },
+    { id: "mensual_30", label: "Pase 30 días", priceArs: 40000, days: 30, badge: "Más elegido" },
+    { id: "trimestral_90", label: "Pack 90 días", priceArs: 96000, days: 90, badge: "Ahorrás 20%" },
   ],
 };
+
+export function getCachedWatermarkOnTrial(): boolean {
+  return cachedPricing?.watermarkOnTrial ?? false;
+}
 
 let cachedPricing: LiveAppPricing | null = null;
 
@@ -65,7 +71,8 @@ export function useLiveAppPricing(): LiveAppPricing {
           }))
           .filter((p) => p.id && p.label && Number.isFinite(p.priceArs) && p.priceArs > 0);
         const next: LiveAppPricing = {
-          trialDays: Math.max(0, Number(data.trial_days ?? 7)),
+          trialDays: Math.max(0, Number(data.trial_days ?? 3)),
+          watermarkOnTrial: Boolean((data as Record<string, unknown>)["watermark_on_trial"] ?? false),
           plans: plans.length > 0 ? plans : DEFAULT_PRICING.plans,
         };
         cachedPricing = next;

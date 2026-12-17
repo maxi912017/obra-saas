@@ -88,7 +88,10 @@ function Configuracion() {
   const [subiendoPdf, setSubiendoPdf] = useState(false);
   const empresaSaved = useEmpresaProfile();
   const [empresaForm, setEmpresaForm] = useState(() => getEmpresaProfile());
-  const esPlanTrial = cloud.license?.planType === "trial";
+  // Durante la demo activa se habilitan todas las funciones completas; recién se bloquean al vencer.
+  const esPlanTrial = Boolean(
+    cloud.license && (!cloud.license.isActive || cloud.license.status === "expired"),
+  );
   useEffect(() => {
     setEmpresaForm(empresaSaved);
   }, [empresaSaved]);

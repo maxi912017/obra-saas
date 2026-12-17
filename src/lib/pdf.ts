@@ -16,6 +16,7 @@ import { MATERIALES, RUBROS } from "./computo/data";
 import { fmtMoney, fmtNum } from "./format";
 import { getCloudStatus } from "./cloud-sync";
 import { getEmpresaProfile } from "./empresa-profile";
+import { getCachedWatermarkOnTrial } from "./live-pricing";
 import type { Obra } from "./obras-store";
 
 /** jsPDF escribe en WinAnsi: los espacios finos que mete Intl salen como caracteres raros. */
@@ -124,10 +125,12 @@ export async function pdfComputo({ obra, results, pedido, labor, tot, secciones,
   doc.setFont("helvetica", "normal");
   let y = MARGEN;
 
+  const lic = getCloudStatus().license;
+  const demoVencida = Boolean(lic && (!lic.isActive || lic.status === "expired"));
   const isTrialMode =
     typeof esTrial === "boolean"
       ? esTrial
-      : getCloudStatus().license?.planType === "trial";
+      : demoVencida || (lic?.planType === "trial" && getCachedWatermarkOnTrial());
 
   const empresa = getEmpresaProfile();
   const acentoRgb: [number, number, number] = !isTrialMode
