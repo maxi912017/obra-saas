@@ -76,4 +76,28 @@ describe("Asistente Inteligente de Obra", () => {
       responderConsultaCompleta("¿Conviene usar ladrillo hueco o portante en planta baja?", state),
     ).toBeNull();
   });
+
+  it("interpreta '20 m de largo por 2 m y medio de alto' como 50 m² y responde kilos de arena", () => {
+    const state = snapshot();
+    const res = responderConsultaCompleta(
+      "Cuántos kilos de arena necesito para levantar una pared de 20 m de largo por 2 m y medio de alto",
+      state,
+    );
+    expect(res).not.toBeNull();
+    expect(res?.resumenMedidas).toContain("50");
+    expect(res?.textoRespuesta).toContain("arena");
+  });
+
+  it("detecta intención de crear listado, presupuesto solo mano de obra y PDF", () => {
+    const state = snapshot();
+    const res = responderConsultaCompleta(
+      "Haceme el listado de materiales y el presupuesto solo mano de obra con pdf para una platea de 6 por 10",
+      state,
+    );
+    expect(res).not.toBeNull();
+    expect(res?.resumenMedidas).toContain("60");
+    expect(res?.intencion).toBe("ambos");
+    expect(res?.alcancePresupuesto).toBe("solo_mano_obra");
+    expect(res?.pdfSolicitado).toBe(true);
+  });
 });

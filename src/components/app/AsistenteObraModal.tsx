@@ -18,19 +18,22 @@ import {
   DollarSign,
   Droplets,
   ExternalLink,
+  FileDown,
+  FileSpreadsheet,
   Lightbulb,
   Loader2,
   MessageCircle,
   Mic,
   MicOff,
-  PlusCircle,
   Send,
   Sparkles,
   Trash2,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { ejecutarAccionAsistente, type ModoCreacionAsistente } from "@/lib/assistant-actions";
 import { APP_SLUG, PORTAL_URL, useCloudStatus } from "@/lib/cloud-sync";
 import { MATERIALES } from "@/lib/computo/data";
 import { fmtMoney, fmtNum } from "@/lib/format";
@@ -141,6 +144,8 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
   const [consulta, setConsulta] = useState("");
   const [historial, setHistorial] = useState<RespuestaAsistente[]>([]);
   const [obraDestino, setObraDestino] = useState<string>("__nueva__");
+  const [incluirPdfAlCrear, setIncluirPdfAlCrear] = useState(false);
+  const [creandoModulo, setCreandoModulo] = useState(false);
   const [mostrarSugerencias, setMostrarSugerencias] = useState(false);
   const [escuchando, setEscuchando] = useState(false);
   const [soportaVoz, setSoportaVoz] = useState(false);
@@ -541,31 +546,36 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
     toast.success("Consulta copiada. Pegala en Gemini si querés seguir conversando.");
   };
 
-  const cargarEnCalculadora = (r: RespuestaAsistente) => {
-    const existente = obras.find((o) => o.id === obraDestino);
-    if (existente) {
-      const sumadas = { ...existente.cantidades };
-      for (const [k, v] of Object.entries(r.patch)) {
-        if (typeof v === "number" && v > 0) {
-          sumadas[k] = (sumadas[k] ?? 0) + v;
-        }
-      }
-      upsertObra({ ...existente, cantidades: sumadas });
-      toast.success(`Sumado a “${existente.nombre}”.`);
+  const ejecutarEnModulo = async (r: RespuestaAsistente, modo: ModoCreacionAsistente) => {
+    setCreandoModulo(true);
+    try {
+      const pdf = r.pdfSolicitado ?? incluirPdfAlCrear;
+      const res = await ejecutarAccionAsistente({
+        respuesta: r,
+        obras,
+        settings: appState.settings,
+        obraDestinoId: obraDestino,
+        modo,
+        alcance: r.alcancePresupuesto ?? "completo",
+        generarPdf: pdf,
+      });
+      const label =
+        modo === "presupuesto"
+          ? "Presupuesto detallado listo para editar precios."
+          : modo === "ambos"
+            ? "Listado de materiales y presupuesto creados."
+            : "Listado de materiales cargado.";
+      toast.success(pdf ? `${label} PDF descargado.` : label);
       setOpen(false);
-      void navigate({ to: "/calculadora", search: { obra: existente.id } });
-      return;
+      void navigate({
+        to: "/calculadora",
+        search: { obra: res.obra.id, tab: res.tabDestino },
+      });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo crear el módulo.");
+    } finally {
+      setCreandoModulo(false);
     }
-
-    const nueva = blankObra({
-      nombre: `${r.titulo} (${r.resumenMedidas})`,
-      presupuesto: r.presupuesto?.precioClienteCompletoArs ?? 0,
-      cantidades: { ...r.patch },
-    });
-    upsertObra(nueva);
-    toast.success("Obra creada con el cómputo y presupuesto cargados.");
-    setOpen(false);
-    void navigate({ to: "/calculadora", search: { obra: nueva.id } });
   };
 
   const triggerNode = isValidElement(trigger) ? (
@@ -774,15 +784,6 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
                         >
                           <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
                         </Button>
-                        {Object.keys(r.patch).length > 0 && (
-                          <Button
-                            size="sm"
-                            className="h-8 text-xs"
-                            onClick={() => cargarEnCalculadora(r)}
-                          >
-                            <PlusCircle className="h-3.5 w-3.5" /> Cargar en obra
-                          </Button>
-                        )}
                         <Button
                           size="sm"
                           variant="ghost"
@@ -793,6 +794,44 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
                           <ExternalLink className="h-3.5 w-3.5" />
                         </Button>
                       </div>
+
+                      {Object.keys(r.patch).length > 0 && (
+                        <div className="space-y-2 rounded-lg border border-primary/25 bg-primary/5 p-2.5 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-foreground">
+                              ¿Querés crear el listado o presupuesto en la app?
+                            </span>
+                            <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground">
+                              <Checkbox
+                                checked={r.pdfSolicitado ?? incluirPdfAlCrear}
+                                onCheckedChange={(v) => setIncluirPdfAlCrear(v === true)}
+                              />
+                              <FileDown className="h-3.5 w-3.5 text-primary" />
+                              <span>¿Generar PDF también?</span>
+                            </label>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            <Button
+                              size="sm"
+                              variant={r.intencion === "presupuesto" ? "outline" : "default"}
+                              className="h-8 flex-1 text-xs"
+                              disabled={creandoModulo}
+                              onClick={() => void ejecutarEnModulo(r, "computo")}
+                            >
+                              <FileSpreadsheet className="h-3.5 w-3.5" /> Listado de materiales
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant={r.intencion === "presupuesto" || r.intencion === "ambos" ? "default" : "outline"}
+                              className="h-8 flex-1 text-xs"
+                              disabled={creandoModulo}
+                              onClick={() => void ejecutarEnModulo(r, r.intencion === "ambos" ? "ambos" : "presupuesto")}
+                            >
+                              <DollarSign className="h-3.5 w-3.5" /> Presupuesto detallado
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     {r.textoRespuesta && (

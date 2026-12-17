@@ -105,6 +105,10 @@ export interface RespuestaAsistente {
   horasAyudante: number;
   presupuesto?: PresupuestoEstimado;
   iaRespuesta?: string;
+  /** El usuario pidió por voz/texto crear el listado de materiales y/o el presupuesto. */
+  intencion?: IntencionCreacion;
+  alcancePresupuesto?: "completo" | "solo_mano_obra";
+  pdfSolicitado?: boolean;
   aviso?: string;
 }
 
@@ -142,6 +146,10 @@ function replaceSpokenNumbers(s: string): string {
     ochenta: "80",
     noventa: "90",
     cien: "100",
+    trece: "13",
+    catorce: "14",
+    dieciseis: "16",
+    veinticinco: "25",
   };
   let out = s.replace(
     /\b(\d+|un|uno|dos|tres|cuatro)\s+(?:con|coma|punto)\s+(\d+|diez|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)\b/g,
@@ -152,18 +160,55 @@ function replaceSpokenNumbers(s: string): string {
     (_m, a: string, b: string) => `${words[a] ?? a}.${words[b] ?? b}`,
   );
   out = out.replace(
-    /\b(un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien)\b/g,
+    /\b(veinticinco|dieciseis|trece|catorce|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien)\b/g,
     (w) => words[w] ?? w,
   );
   return out;
 }
 
+/** Normaliza el texto hablado/escrito: números en palabras, comas decimales, "2 m y medio", "2 m con 50". */
+function normalizarMedidas(raw: string): string {
+  let s = replaceSpokenNumbers(norm(raw)).replace(/(\d),(\d)/g, "$1.$2");
+  const N = "(\\d+(?:\\.\\d+)?)";
+  const U = "(?:\\s*(?:m|mts?|metros?)\\b)?";
+  s = s.replace(new RegExp(`${N}${U}\\s+y\\s+tres\\s+cuartos\\b`, "g"), (_m, n: string) =>
+    String(Number(n) + 0.75),
+  );
+  s = s.replace(new RegExp(`${N}${U}\\s+y\\s+medio\\b`, "g"), (_m, n: string) =>
+    String(Number(n) + 0.5),
+  );
+  s = s.replace(new RegExp(`${N}${U}\\s+y\\s+cuarto\\b`, "g"), (_m, n: string) =>
+    String(Number(n) + 0.25),
+  );
+  s = s.replace(
+    /(\d+(?:\.\d+)?)\s*(?:m|mts?|metros?)\s+con\s+(\d{1,2})\b(?!\s*(?:cm|mm|kg|%|puertas?|ventanas?|aberturas?|columnas?|vigas?|\d))/g,
+    (_m, a: string, b: string) => `${a}.${b}`,
+  );
+  return s.replace(/,/g, ".");
+}
+
 function extractDimensions(
   raw: string,
 ): { l: number; h: number; isArea: boolean; isLinear: boolean } | null {
-  const s = replaceSpokenNumbers(norm(raw)).replace(/,/g, ".");
+  const s = normalizarMedidas(raw);
+  const N = "(\\d+(?:\\.\\d+)?)";
+  const U = "(?:\\s*(?:m|mts?|metros?)\\b)?";
+  const LARGO = "(?:largo|longitud|frente|extension)";
+  const ALTO = "(?:alto|altura|ancho|profundidad|fondo)";
+  const despues = (lab: string) => s.match(new RegExp(`\\b${lab}\\s*(?:de|es|:|=)?\\s*${N}`));
+  const antes = (lab: string) =>
+    s.match(new RegExp(`${N}${U}\\s*(?:de\\s+|en\\s+)?${lab}\\b`));
+  const lg = despues(LARGO) ?? antes(LARGO);
+  const al = despues(ALTO) ?? antes(ALTO);
+  if (lg && al) {
+    const l = Number(lg[1]);
+    const h = Number(al[1]);
+    if (l > 0 && h > 0) return { l, h, isArea: false, isLinear: false };
+  }
   const prod = s.match(
-    /(\d+(?:\.\d+)?)\s*(?:m|mts?|metros?)?\s*(?:x|×|por)\s*(\d+(?:\.\d+)?)\s*(?:m|mts?|metros?)?/,
+    new RegExp(
+      `(?<![\\d.])(?<!\\d\\s*(?:x|×)\\s*)${N}${U}\\s*(?:de\\s+(?:largo|ancho|alto|altura|longitud|frente|fondo)\\s*)?(?:x|×|\\*|por)\\s*${N}(?![\\d.])(?!\\s*(?:x|×)\\s*\\d)`,
+    ),
   );
   if (prod) {
     const l = Number(prod[1]);
@@ -215,6 +260,64 @@ function getRatesWithFallback(settings: CalcSettings): {
     ayudanteH,
     usoRefMo: settings.valorHoraOficial <= 0 || settings.valorHoraAyudante <= 0,
   };
+}
+
+export type IntencionCreacion = "computo" | "presupuesto" | "ambos";
+
+const GRUPOS_MATERIAL: { patron: RegExp; claves: RegExp; etiqueta: string }[] = [
+  { patron: /\barena\b/, claves: /^arena_/, etiqueta: "arena" },
+  { patron: /\bcemento\b/, claves: /^cemento$/, etiqueta: "cemento" },
+  { patron: /\bcal\b/, claves: /^cal_/, etiqueta: "cal" },
+  { patron: /\bladrillos?\b/, claves: /^ladrillo_/, etiqueta: "ladrillos" },
+  { patron: /\bpiedra\b/, claves: /^piedra$/, etiqueta: "piedra" },
+  { patron: /\bhierros?\b/, claves: /^hierro_/, etiqueta: "hierro" },
+];
+
+/** Detecta si el usuario pidió crear listado/presupuesto/PDF y responde directo a "cuántos kilos de X". */
+function extrasAsistente(
+  s: string,
+  pedido: ConsolidatedLine[],
+  resumenMedidas: string,
+): Partial<
+  Pick<RespuestaAsistente, "intencion" | "alcancePresupuesto" | "pdfSolicitado" | "textoRespuesta">
+> {
+  const out: Partial<
+    Pick<RespuestaAsistente, "intencion" | "alcancePresupuesto" | "pdfSolicitado" | "textoRespuesta">
+  > = {};
+
+  const presup = /\bpresupuest/.test(s);
+  const listado = /\b(?:listado|lista|computo|planilla)\b/.test(s);
+  if (presup && listado) out.intencion = "ambos";
+  else if (presup) out.intencion = "presupuesto";
+  else if (listado) out.intencion = "computo";
+
+  if (
+    /solo\s+(?:la\s+)?mano\s+de\s+obra|(?:unicamente|solamente)\s+(?:la\s+)?mano\s+de\s+obra|mano\s+de\s+obra\s+(?:sola|solamente|nomas)/.test(
+      s,
+    )
+  ) {
+    out.alcancePresupuesto = "solo_mano_obra";
+  }
+
+  if (/\bsin\s+pdf\b/.test(s)) out.pdfSolicitado = false;
+  else if (/\bpdf\b/.test(s)) out.pdfSolicitado = true;
+
+  const pideCantidad =
+    /\b(?:cuantos?|cuantas?|cuanto|que\s+cantidad|kilos?|kg|bolsas?|toneladas?|bolsones?)\b/.test(s);
+  if (pideCantidad) {
+    for (const g of GRUPOS_MATERIAL) {
+      if (!g.patron.test(s)) continue;
+      const items = pedido.filter((it) => g.claves.test(it.key));
+      if (items.length === 0) continue;
+      const lineas = items.map(
+        (it) =>
+          `• ${MATERIALES[it.key].nombre}: ~${fmtNum(Math.ceil(it.base), 0)} ${MATERIALES[it.key].unidad} → comprar ${formatCompraCorralon(it)}`,
+      );
+      out.textoRespuesta = `Para ${resumenMedidas} necesitás de ${g.etiqueta}:\n${lineas.join("\n")}`;
+      break;
+    }
+  }
+  return out;
 }
 
 export function estimarPresupuestoRapido(
@@ -323,7 +426,26 @@ export function responderConsultaObra(
   const isCielorraso = /\bcielorras|\bdurlock\b|\bknauf\b|\byeso\b/.test(s);
 
   const descuento = isPared || isRevoque || isPintura ? extractOpeningsDiscount(clean) : 0;
-  const area = dims ? Math.max(0.5, dims.l * dims.h - descuento) : 0;
+  const unaSolaMedida = Boolean(dims?.isLinear) && (isPared || isRevoque || isPintura);
+  const ALTURA_POR_DEFECTO = 2.6;
+  const area = dims
+    ? Math.max(0.5, dims.l * (unaSolaMedida ? ALTURA_POR_DEFECTO : dims.h) - descuento)
+    : 0;
+  const medidasTxt = !dims
+    ? ""
+    : unaSolaMedida
+      ? `${fmtNum(dims.l, 2)} × ${fmtNum(ALTURA_POR_DEFECTO, 2)} m = `
+      : !dims.isArea && !dims.isLinear
+        ? `${fmtNum(dims.l, 2)} × ${fmtNum(dims.h, 2)} m = `
+        : "";
+  const avisoMedida: string | undefined =
+    dims && dims.isLinear
+      ? unaSolaMedida
+        ? `Indicaste una sola medida (${fmtNum(dims.l, 2)} m): usé ${fmtNum(ALTURA_POR_DEFECTO, 2)} m de alto. Decime el alto real para ajustarlo (ej. “${fmtNum(dims.l, 0)} de largo por 3 de alto”).`
+        : isPlatea || isContrapiso || isCarpeta || isPiso || isTecho || isLosa || isMembrana || isCielorraso
+          ? `Indicaste una sola medida (${fmtNum(dims.l, 2)} m): decime largo y ancho (ej. “6 por 10”) para calcular los m² reales.`
+          : undefined
+      : undefined;
 
   if (isPared) {
     let taskId = "mamp_cer_12_noport";
@@ -348,7 +470,7 @@ export function responderConsultaObra(
     if (!dims) aviso = "No indicaste medidas: usé 10 m² de ejemplo. Probá decir ej. “pared de 8 por 2,60”.";
     titulo = label;
     resumenMedidas = dims
-      ? `${fmtNum(m2, 2)} m²${descuento > 0 ? ` (descontando ${fmtNum(descuento, 2)} m² de aberturas)` : ""}`
+      ? `${medidasTxt}${fmtNum(m2, 2)} m²${descuento > 0 ? ` (descontando ${fmtNum(descuento, 2)} m² de aberturas)` : ""}`
       : "10 m² (referencia)";
     patch = { [taskId]: m2 };
     recetas.push({
@@ -541,6 +663,7 @@ export function responderConsultaObra(
     return null;
   }
 
+  if (avisoMedida && !aviso) aviso = avisoMedida;
   const resultados = calcAll(patch, settings);
   const pedido = consolidate(resultados, settings);
   const horasOficial = resultados.reduce((acc, r) => acc + r.horasOficial, 0);
@@ -558,6 +681,7 @@ export function responderConsultaObra(
     horasOficial,
     horasAyudante,
     presupuesto,
+    ...extrasAsistente(s, pedido, resumenMedidas),
     ...(aviso ? { aviso } : {}),
   };
 }

@@ -80,8 +80,10 @@ import { canEditCloud, subirPdfNube, useCloudStatus } from "@/lib/cloud-sync";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/calculadora")({
-  validateSearch: (search: Record<string, unknown>): { obra?: string } =>
-    typeof search["obra"] === "string" && search["obra"] ? { obra: search["obra"] } : {},
+  validateSearch: (search: Record<string, unknown>): { obra?: string; tab?: string } => ({
+    ...(typeof search["obra"] === "string" && search["obra"] ? { obra: search["obra"] } : {}),
+    ...(typeof search["tab"] === "string" && search["tab"] ? { tab: search["tab"] } : {}),
+  }),
   head: () => ({
     meta: [
       { title: "Calculadora de materiales — ObraPro" },
@@ -196,6 +198,10 @@ function Calculadora() {
   const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
   const [pdfSecciones, setPdfSecciones] = useState<PdfSecciones>(DEFAULT_PDF_SECCIONES);
   const [soloCargadas, setSoloCargadas] = useState(false);
+  const [activeTab, setActiveTab] = useState<string>(() => search.tab || "rapido");
+  useEffect(() => {
+    if (search.tab) setActiveTab(search.tab);
+  }, [search.tab]);
 
   const descargarPdf = async (overrideSecciones?: Partial<PdfSecciones>) => {
     try {
@@ -349,7 +355,7 @@ function Calculadora() {
         <Settings />
         <UocraReference />
 
-        <Tabs defaultValue="rapido">
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="h-auto w-full flex-wrap justify-start">
             <TabsTrigger value="rapido">1 · Cálculo rápido</TabsTrigger>
             <TabsTrigger value="analitico">2 · Cómputo completo</TabsTrigger>
