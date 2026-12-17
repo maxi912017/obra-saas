@@ -1,11 +1,24 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  cloneElement,
+  isValidElement,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
+  ChevronDown,
+  ChevronUp,
   Crown,
   DollarSign,
   Droplets,
   ExternalLink,
+  Lightbulb,
   Loader2,
   MessageCircle,
   Mic,
@@ -14,24 +27,10 @@ import {
   Send,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { APP_SLUG, PORTAL_URL, useCloudStatus } from "@/lib/cloud-sync";
 import { MATERIALES } from "@/lib/computo/data";
 import { fmtMoney, fmtNum } from "@/lib/format";
@@ -104,13 +103,32 @@ function saveLocalDailyIaUsage(count: number): void {
   }
 }
 
-const EJEMPLOS_RAPIDOS = [
-  "Presupuestame una pared de 8 x 2,60 con ladrillo hueco del 12 y encadenado",
-  "¿Tengo algún vencimiento o pago para hoy?",
-  "¿Cuánto tengo pendiente de pagos a empleados y jornal UOCRA?",
-  "¿Cómo preparo la mezcla para carpeta hidrófuga y hormigón H21?",
-  "Platea de 6 x 10",
-  "Revoque exterior de 12 x 3 con 1 puerta",
+const EJEMPLOS_CATEGORIAS = [
+  {
+    grupo: "Cálculos y presupuestos",
+    items: [
+      "Presupuestame una pared de 8 x 2,60 con ladrillo hueco del 12 y encadenado",
+      "Platea de 6 x 10",
+      "Revoque exterior de 12 x 3 con 1 puerta",
+      "Carpeta hidrófuga de 4 x 5",
+    ],
+  },
+  {
+    grupo: "Agenda, caja y empleados",
+    items: [
+      "¿Tengo algún vencimiento o pago para hoy?",
+      "¿Cuánto tengo pendiente de pagos a empleados y jornal UOCRA?",
+      "¿Cuál es mi saldo de caja y obras activas?",
+    ],
+  },
+  {
+    grupo: "Consultas técnicas con IA",
+    items: [
+      "¿Qué cuidados debo tener al hormigonar una losa un día de mucho calor?",
+      "¿Cómo preparo la mezcla para carpeta hidrófuga y hormigón H21?",
+      "¿Cómo evitar fisuras en un revoque exterior?",
+    ],
+  },
 ];
 
 export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
@@ -123,11 +141,13 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
   const [consulta, setConsulta] = useState("");
   const [historial, setHistorial] = useState<RespuestaAsistente[]>([]);
   const [obraDestino, setObraDestino] = useState<string>("__nueva__");
+  const [mostrarSugerencias, setMostrarSugerencias] = useState(false);
   const [escuchando, setEscuchando] = useState(false);
   const [soportaVoz, setSoportaVoz] = useState(false);
   const [consultandoIa, setConsultandoIa] = useState(false);
   const [iaUsadasHoy, setIaUsadasHoy] = useState<number>(() => readLocalDailyIaUsage());
 
+  const scrollAreaRef = useRef<HTMLDivElement | null>(null);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const queriendoEscucharRef = useRef(false);
   const textoBaseVozRef = useRef("");
@@ -163,10 +183,28 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!open && escuchando) {
-      detenerGrabacionSinProcesar();
+    if (!open) {
+      if (escuchando) detenerGrabacionSinProcesar();
+      return;
     }
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, [open, escuchando]);
+
+  const scrollAlTopeResultados = () => {
+    if (typeof window === "undefined") return;
+    window.requestAnimationFrame(() => {
+      scrollAreaRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  };
 
   const llamarGeminiIntegrado = async (
     pregunta: string,
@@ -179,6 +217,7 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
     }
 
     setConsultandoIa(true);
+    scrollAlTopeResultados();
     try {
       const resp = await fetch("/api/ia/assistant", {
         method: "POST",
@@ -269,18 +308,21 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
     }
   };
 
-  const procesarConsulta = async (texto: string) => {
+  const procesarConsulta = async (texto: string, forzarSoloIa = false) => {
     const limpio = texto.trim();
     if (!limpio) return;
+    setMostrarSugerencias(false);
 
-    const localRes = responderConsultaCompleta(limpio, appState);
-    if (localRes) {
-      setHistorial((prev) => [localRes, ...prev.slice(0, 11)]);
-      setConsulta("");
-      return;
+    if (!forzarSoloIa) {
+      const localRes = responderConsultaCompleta(limpio, appState);
+      if (localRes) {
+        setHistorial((prev) => [localRes, ...prev.slice(0, 11)]);
+        setConsulta("");
+        scrollAlTopeResultados();
+        return;
+      }
     }
 
-    // Consulta abierta: usar IA Gemini integrada con control de cupo por plan
     setConsulta("");
     const { answer, cardShown } = await llamarGeminiIntegrado(limpio);
     if (answer) {
@@ -297,8 +339,8 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
         horasAyudante: 0,
       };
       setHistorial((prev) => [iaCard, ...prev.slice(0, 11)]);
+      scrollAlTopeResultados();
     } else if (!cardShown) {
-      // Dejar tarjeta guía útil si se agotó el cupo o no hay sesión
       const fallbackCard: RespuestaAsistente = {
         kind: "operativo",
         pregunta: limpio,
@@ -315,6 +357,7 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
         horasAyudante: 0,
       };
       setHistorial((prev) => [fallbackCard, ...prev.slice(0, 11)]);
+      scrollAlTopeResultados();
     }
   };
 
@@ -355,7 +398,6 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
           .trim();
         textoSesionActualRef.current = "";
       }
-      // Si el usuario NO presionó detener, reconectar automáticamente tras pausas de voz en móvil
       if (queriendoEscucharRef.current && typeof window !== "undefined") {
         restartTimerRef.current = window.setTimeout(() => {
           if (!queriendoEscucharRef.current) return;
@@ -380,10 +422,9 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
     }
 
     if (escuchando) {
-      const textoFinal = [textoBaseVozRef.current, textoSesionActualRef.current]
-        .filter(Boolean)
-        .join(" ")
-        .trim() || consulta.trim();
+      const textoFinal =
+        [textoBaseVozRef.current, textoSesionActualRef.current].filter(Boolean).join(" ").trim() ||
+        consulta.trim();
       detenerGrabacionSinProcesar();
       if (textoFinal) {
         void procesarConsulta(textoFinal);
@@ -397,7 +438,6 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
       queriendoEscucharRef.current = true;
       iniciarInstanciaVoz(Ctor);
       setEscuchando(true);
-      toast.info("Micrófono activo: hablá tranquilo, no se corta en pausas. Tocá “Detener y consultar” al terminar.");
     } catch {
       detenerGrabacionSinProcesar();
       toast.error("No se pudo iniciar el micrófono.");
@@ -528,338 +568,439 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
     void navigate({ to: "/calculadora", search: { obra: nueva.id } });
   };
 
+  const triggerNode = isValidElement(trigger) ? (
+    cloneElement(trigger as ReactElement<{ onClick?: (e: MouseEvent) => void }>, {
+      onClick: (e: MouseEvent) => {
+        const orig = (trigger as ReactElement<{ onClick?: (e: MouseEvent) => void }>).props.onClick;
+        orig?.(e);
+        setOpen(true);
+      },
+    })
+  ) : (
+    <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <Sparkles className="h-4 w-4 text-primary" /> Asistente de obra
+    </Button>
+  );
+
+  const sugerenciasVisibles = historial.length === 0 || mostrarSugerencias;
+
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {trigger ?? (
-          <Button variant="outline" size="sm">
-            <Sparkles className="h-4 w-4 text-primary" /> Asistente de obra
-          </Button>
-        )}
-      </DialogTrigger>
+    <>
+      {triggerNode}
 
-      <DialogContent className="flex max-h-[92vh] max-w-2xl flex-col overflow-hidden p-4 sm:p-6">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-primary" /> Asistente Inteligente de Obra (Voz y Texto)
-          </DialogTitle>
-          <DialogDescription>
-            Pedí cálculos y presupuestos, consultá vencimientos de hoy, pagos a empleados, saldo de
-            caja o proporciones de mezclas y hormigón.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-1.5 text-[11px]">
-          <span className="flex items-center gap-1.5 text-muted-foreground">
-            <Sparkles className="h-3.5 w-3.5 text-primary" />
-            {isPremium ? (
-              <span>
-                <b>IA Google Gemini Premium activa</b> ({iaRestantes} consultas IA restantes hoy)
-              </span>
-            ) : (
-              <span>
-                <b>Demo:</b> {iaRestantes} de {TRIAL_DAILY_LIMIT} consultas IA Gemini gratis hoy ·
-                Cálculos y agenda ilimitados
-              </span>
-            )}
-          </span>
-          {!isPremium && (
-            <a
-              href={`${PORTAL_URL}/mis-apps?buy=${APP_SLUG}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-semibold text-primary underline"
-            >
-              <Crown className="h-3 w-3" /> Desbloquear IA en Premium
-            </a>
-          )}
-        </div>
-
-        <div className="space-y-2.5">
-          <form
-            className="flex flex-col gap-2 sm:flex-row"
-            onSubmit={(ev) => {
-              ev.preventDefault();
-              if (escuchando) {
-                const textoFinal =
-                  [textoBaseVozRef.current, textoSesionActualRef.current]
-                    .filter(Boolean)
-                    .join(" ")
-                    .trim() || consulta.trim();
-                detenerGrabacionSinProcesar();
-                void procesarConsulta(textoFinal);
-              } else {
-                void procesarConsulta(consulta);
-              }
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 sm:items-center sm:p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Asistente Inteligente de Obra"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setOpen(false);
             }}
           >
-            <div className="relative flex-1">
-              <Input
-                value={consulta}
-                onChange={(ev) => {
-                  setConsulta(ev.target.value);
-                  if (escuchando) {
-                    textoBaseVozRef.current = ev.target.value;
-                    textoSesionActualRef.current = "";
-                  }
-                }}
-                placeholder={
-                  escuchando
-                    ? "Hablá tranquilo… no se corta en pausas"
-                    : "Ej: Presupuestame una pared de 8 x 2,60 o ¿qué vencimientos tengo hoy?"
-                }
-                className={escuchando ? "border-destructive ring-1 ring-destructive/40" : ""}
-              />
-            </div>
-            <div className="flex gap-2">
-              {soportaVoz && (
-                <Button
-                  type="button"
-                  variant={escuchando ? "destructive" : "outline"}
-                  onClick={toggleAudio}
-                  disabled={consultandoIa}
-                  className={escuchando ? "animate-pulse" : ""}
-                  title={
-                    escuchando
-                      ? "Detener grabación y enviar consulta"
-                      : "Dictar consulta por micrófono"
-                  }
-                >
-                  {escuchando ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                  <span>{escuchando ? "Detener y consultar" : "Audio"}</span>
-                </Button>
-              )}
-              <Button type="submit" disabled={consultandoIa} className="flex-1 sm:flex-initial">
-                {consultandoIa ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" /> Consultando…
-                  </>
-                ) : (
-                  <>
-                    <Send className="h-4 w-4" /> Consultar
-                  </>
-                )}
-              </Button>
-            </div>
-          </form>
-
-          {escuchando && (
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              <span>
-                🎙️ <b>Escuchando de corrido:</b> podés hacer pausas sin que se corte. Cuando
-                termines, tocá <b>Detener y consultar</b>.
-              </span>
-              <button
-                type="button"
-                onClick={detenerGrabacionSinProcesar}
-                className="shrink-0 font-semibold underline"
-              >
-                Cancelar
-              </button>
-            </div>
-          )}
-
-          <div className="flex flex-wrap gap-1.5">
-            {EJEMPLOS_RAPIDOS.map((ej) => (
-              <button
-                key={ej}
-                type="button"
-                disabled={consultandoIa}
-                onClick={() => void procesarConsulta(ej)}
-                className="rounded-full border bg-muted/40 px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
-              >
-                {ej}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-xs">
-            <div className="flex items-center gap-2">
-              <span className="text-muted-foreground">Destino al cargar obra:</span>
-              <Select value={obraDestino} onValueChange={setObraDestino}>
-                <SelectTrigger className="h-8 w-52 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__nueva__">Crear cómputo / obra nueva</SelectItem>
-                  {obras.map((o) => (
-                    <SelectItem key={o.id} value={o.id}>
-                      Sumar a: {o.nombre}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {historial.length > 0 && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 text-xs text-muted-foreground"
-                onClick={() => setHistorial([])}
-              >
-                <Trash2 className="h-3.5 w-3.5" /> Limpiar
-              </Button>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-2 flex-1 space-y-3 overflow-y-auto pr-1">
-          {historial.length === 0 ? (
-            <div className="rounded-xl border border-dashed p-5 text-center text-xs text-muted-foreground">
-              Tocá <b>Audio</b> para hablar o escribí tu consulta. Podés pedir{" "}
-              <b>materiales y presupuestos</b>, consultar <b>vencimientos de hoy</b>,{" "}
-              <b>pagos a empleados</b> o <b>cómo preparar mezclas</b>.
-            </div>
-          ) : (
-            historial.map((r, idx) => (
-              <div key={`${r.pregunta}-${idx}`} className="space-y-3 rounded-xl border bg-card p-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[11px] italic text-muted-foreground">“{r.pregunta}”</p>
-                    <h3 className="text-sm font-bold">{r.titulo}</h3>
-                    <p className="text-xs font-medium text-primary">{r.resumenMedidas}</p>
-                    {r.aviso && (
-                      <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">
-                        {r.aviso}
-                      </p>
-                    )}
+            <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-background shadow-2xl sm:h-[86vh] sm:max-h-[780px] sm:max-w-2xl sm:rounded-2xl sm:border">
+              {/* Encabezado compacto fijo */}
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b bg-card px-3.5 py-2.5 sm:px-5 sm:py-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <Sparkles className="h-4 w-4 shrink-0 text-primary" />
+                    <h2 className="truncate text-sm font-bold sm:text-base">
+                      Asistente de Obra (Voz e IA)
+                    </h2>
                   </div>
-
-                  <div className="flex flex-wrap gap-1.5">
-                    {r.kind !== "ia" && !r.iaRespuesta && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={consultandoIa}
-                        onClick={() => void ampliarTarjetaConIa(idx, r)}
-                        title="Ampliar respuesta con IA Google Gemini integrada"
-                      >
-                        <Sparkles className="h-3.5 w-3.5 text-primary" /> IA Gemini
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => void consultarEnGeminiExterno(r)}
-                      title="Abrir en app externa de Gemini"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => compartirWhatsapp(r)}>
-                      <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
-                    </Button>
-                    {Object.keys(r.patch).length > 0 && (
-                      <Button size="sm" onClick={() => cargarEnCalculadora(r)}>
-                        <PlusCircle className="h-3.5 w-3.5" /> Cargar
-                      </Button>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                    {isPremium ? (
+                      <span>
+                        IA Gemini Premium ({iaRestantes} hoy) · Cálculos ilimitados
+                      </span>
+                    ) : (
+                      <>
+                        <span>
+                          Demo: {iaRestantes}/{TRIAL_DAILY_LIMIT} IA gratis hoy · Cálculos sin límite
+                        </span>
+                        <a
+                          href={`${PORTAL_URL}/mis-apps?buy=${APP_SLUG}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-0.5 font-semibold text-primary underline"
+                        >
+                          <Crown className="h-3 w-3" /> Premium
+                        </a>
+                      </>
                     )}
                   </div>
                 </div>
 
-                {r.textoRespuesta && (
-                  <div className="whitespace-pre-line rounded-lg border bg-background/80 p-3 text-xs leading-relaxed text-foreground">
-                    {r.textoRespuesta}
+                <div className="flex shrink-0 items-center gap-1">
+                  {historial.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-9 px-2 text-xs text-muted-foreground"
+                      onClick={() => setHistorial([])}
+                      title="Limpiar historial"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      <span className="hidden sm:inline">Limpiar</span>
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-9 w-9 rounded-full"
+                    onClick={() => setOpen(false)}
+                    aria-label="Cerrar asistente"
+                  >
+                    <X className="h-5 w-5" />
+                  </Button>
+                </div>
+              </div>
+
+              {/* Cuerpo central 100% táctil y desplazable en móvil PWA */}
+              <div
+                ref={scrollAreaRef}
+                className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-y-contain px-3.5 py-3 sm:px-5"
+                style={{ WebkitOverflowScrolling: "touch", touchAction: "pan-y" }}
+              >
+                {/* Barra compacta de ejemplos y obra destino */}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs">
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                    <span className="shrink-0 text-muted-foreground">Cargar en:</span>
+                    <select
+                      value={obraDestino}
+                      onChange={(ev) => setObraDestino(ev.target.value)}
+                      className="h-8 min-w-0 flex-1 truncate rounded-md border bg-background px-2 text-xs font-medium text-foreground sm:max-w-[230px]"
+                    >
+                      <option value="__nueva__">Crear cómputo / obra nueva</option>
+                      {obras.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          Sumar a: {o.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {historial.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setMostrarSugerencias((v) => !v)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md border bg-background px-2.5 py-1.5 text-[11px] font-semibold text-primary"
+                    >
+                      <Lightbulb className="h-3.5 w-3.5" />
+                      Ejemplos
+                      {mostrarSugerencias ? (
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  )}
+                </div>
+
+                {sugerenciasVisibles && (
+                  <div className="space-y-2.5 rounded-xl border bg-card p-3">
+                    <p className="text-xs text-muted-foreground">
+                      Tocá un ejemplo o hablá con el botón <b>Audio</b> de abajo (cálculos,
+                      presupuestos, vencimientos, pagos o consultas libres con IA):
+                    </p>
+                    {EJEMPLOS_CATEGORIAS.map((cat) => (
+                      <div key={cat.grupo} className="space-y-1.5">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-primary">
+                          {cat.grupo}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {cat.items.map((ej) => (
+                            <button
+                              key={ej}
+                              type="button"
+                              disabled={consultandoIa}
+                              onClick={() => void procesarConsulta(ej)}
+                              className="rounded-xl border bg-muted/40 px-3 py-1.5 text-left text-xs text-foreground transition-colors active:bg-primary/15 hover:border-primary/50"
+                            >
+                              {ej}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
 
-                {r.bullets && r.bullets.length > 0 && (
-                  <ul className="space-y-1.5 rounded-lg border bg-background p-3 text-xs">
-                    {r.bullets.map((b, bIdx) => (
-                      <li key={bIdx} className="leading-snug">
-                        {b}
-                      </li>
-                    ))}
-                  </ul>
+                {consultandoIa && (
+                  <div className="flex items-center gap-2.5 rounded-xl border border-primary/35 bg-primary/5 p-4 text-xs font-medium text-primary">
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                    <span>Consultando a la Inteligencia Artificial Google Gemini…</span>
+                  </div>
                 )}
 
-                {r.presupuesto && (
-                  <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs">
-                    <p className="mb-1.5 flex items-center gap-1 font-bold text-emerald-800 dark:text-emerald-300">
-                      <DollarSign className="h-3.5 w-3.5" /> Presupuesto estimado (con margen comercial)
-                    </p>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <div className="rounded-md border bg-background/90 px-2.5 py-2">
-                        <span className="block text-[11px] text-muted-foreground">
-                          Trabajo completo (Materiales + M.O.)
-                        </span>
-                        <span className="text-sm font-extrabold text-primary">
-                          {fmtMoney(r.presupuesto.precioClienteCompletoArs)}
-                        </span>
-                        <span className="block text-[10px] text-muted-foreground">
-                          Costo directo: Mat. {fmtMoney(r.presupuesto.materialesArs)} + M.O.{" "}
-                          {fmtMoney(r.presupuesto.manoObraArs)}
-                        </span>
+                {historial.map((r, idx) => (
+                  <div
+                    key={`${r.pregunta}-${idx}`}
+                    className="space-y-3 rounded-xl border bg-card p-3.5 shadow-sm sm:p-4"
+                  >
+                    <div className="space-y-2">
+                      <div>
+                        <p className="text-[11px] italic text-muted-foreground">“{r.pregunta}”</p>
+                        <h3 className="mt-0.5 text-sm font-bold leading-snug">{r.titulo}</h3>
+                        <p className="text-xs font-medium text-primary">{r.resumenMedidas}</p>
+                        {r.aviso && (
+                          <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">
+                            {r.aviso}
+                          </p>
+                        )}
                       </div>
-                      <div className="rounded-md border bg-background/90 px-2.5 py-2">
-                        <span className="block text-[11px] text-muted-foreground">
-                          Presupuesto solo Mano de Obra
-                        </span>
-                        <span className="text-sm font-extrabold text-foreground">
-                          {fmtMoney(r.presupuesto.precioClienteSoloMoArs)}
-                        </span>
-                        <span className="block text-[10px] text-muted-foreground">
-                          {r.presupuesto.usoReferencias
-                            ? "Calculado con precios de referencia + UOCRA"
-                            : "Calculado con tus precios configurados"}
-                        </span>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {r.kind !== "ia" && !r.iaRespuesta && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 text-xs"
+                            disabled={consultandoIa}
+                            onClick={() => void ampliarTarjetaConIa(idx, r)}
+                          >
+                            <Sparkles className="h-3.5 w-3.5 text-primary" /> Ampliar con IA
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-xs"
+                          onClick={() => compartirWhatsapp(r)}
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                        </Button>
+                        {Object.keys(r.patch).length > 0 && (
+                          <Button
+                            size="sm"
+                            className="h-8 text-xs"
+                            onClick={() => cargarEnCalculadora(r)}
+                          >
+                            <PlusCircle className="h-3.5 w-3.5" /> Cargar en obra
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 px-2 text-xs"
+                          onClick={() => void consultarEnGeminiExterno(r)}
+                          title="Abrir en app externa de Gemini"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </Button>
                       </div>
                     </div>
-                  </div>
-                )}
 
-                {r.pedido.length > 0 && (
-                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                    {r.pedido.map((it) => (
-                      <div
-                        key={it.key}
-                        className="flex items-center justify-between gap-2 rounded-lg border bg-background px-3 py-1.5 text-xs"
-                      >
-                        <span className="truncate font-medium">{MATERIALES[it.key].nombre}</span>
-                        <span className="shrink-0 font-bold tabular text-primary">
-                          {formatCompraCorralon(it)}
-                        </span>
+                    {r.textoRespuesta && (
+                      <div className="whitespace-pre-line rounded-lg border bg-background/80 p-3 text-xs leading-relaxed text-foreground">
+                        {r.textoRespuesta}
                       </div>
-                    ))}
-                  </div>
-                )}
+                    )}
 
-                {r.recetas.length > 0 && (
-                  <div className="space-y-1.5 rounded-lg border border-primary/20 bg-primary/5 p-2.5 text-xs">
-                    <p className="flex items-center gap-1 font-bold text-primary">
-                      <Droplets className="h-3.5 w-3.5" /> Cómo preparar la mezcla (en baldes)
-                    </p>
-                    {r.recetas.map((m) => (
-                      <div key={m.titulo}>
-                        <b>{m.titulo}:</b> {m.proporcion}
-                        <p className="text-[11px] text-muted-foreground">{m.indicacion}</p>
+                    {r.bullets && r.bullets.length > 0 && (
+                      <ul className="space-y-1.5 rounded-lg border bg-background p-3 text-xs">
+                        {r.bullets.map((b, bIdx) => (
+                          <li key={bIdx} className="leading-snug">
+                            {b}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    {r.presupuesto && (
+                      <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs">
+                        <p className="mb-1.5 flex items-center gap-1 font-bold text-emerald-800 dark:text-emerald-300">
+                          <DollarSign className="h-3.5 w-3.5" /> Presupuesto estimado (con margen)
+                        </p>
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          <div className="rounded-md border bg-background/90 px-2.5 py-2">
+                            <span className="block text-[11px] text-muted-foreground">
+                              Trabajo completo (Materiales + M.O.)
+                            </span>
+                            <span className="text-sm font-extrabold text-primary">
+                              {fmtMoney(r.presupuesto.precioClienteCompletoArs)}
+                            </span>
+                            <span className="block text-[10px] text-muted-foreground">
+                              Costo directo: Mat. {fmtMoney(r.presupuesto.materialesArs)} + M.O.{" "}
+                              {fmtMoney(r.presupuesto.manoObraArs)}
+                            </span>
+                          </div>
+                          <div className="rounded-md border bg-background/90 px-2.5 py-2">
+                            <span className="block text-[11px] text-muted-foreground">
+                              Presupuesto solo Mano de Obra
+                            </span>
+                            <span className="text-sm font-extrabold text-foreground">
+                              {fmtMoney(r.presupuesto.precioClienteSoloMoArs)}
+                            </span>
+                            <span className="block text-[10px] text-muted-foreground">
+                              {r.presupuesto.usoReferencias
+                                ? "Precios de referencia + UOCRA"
+                                : "Tus precios configurados"}
+                            </span>
+                          </div>
+                        </div>
                       </div>
-                    ))}
-                  </div>
-                )}
+                    )}
 
-                {r.iaRespuesta && (
-                  <div className="whitespace-pre-line rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs leading-relaxed">
-                    <p className="mb-1 flex items-center gap-1 font-bold text-primary">
-                      <Sparkles className="h-3.5 w-3.5" /> Recomendación IA Google Gemini
-                    </p>
-                    {r.iaRespuesta}
-                  </div>
-                )}
+                    {r.pedido.length > 0 && (
+                      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                        {r.pedido.map((it) => (
+                          <div
+                            key={it.key}
+                            className="flex items-center justify-between gap-2 rounded-lg border bg-background px-3 py-1.5 text-xs"
+                          >
+                            <span className="truncate font-medium">
+                              {MATERIALES[it.key].nombre}
+                            </span>
+                            <span className="shrink-0 font-bold tabular text-primary">
+                              {formatCompraCorralon(it)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
 
-                {r.horasOficial + r.horasAyudante > 0 && (
-                  <p className="text-[11px] text-muted-foreground">
-                    Mano de obra estimada: <b>{fmtNum(r.horasOficial, 1)} h</b> oficial ·{" "}
-                    <b>{fmtNum(r.horasAyudante, 1)} h</b> ayudante (aprox.{" "}
-                    <b>{fmtNum((r.horasOficial + r.horasAyudante) / 8, 1)} jornales</b> de 8 h).
-                  </p>
-                )}
+                    {r.recetas.length > 0 && (
+                      <div className="space-y-1.5 rounded-lg border border-primary/20 bg-primary/5 p-2.5 text-xs">
+                        <p className="flex items-center gap-1 font-bold text-primary">
+                          <Droplets className="h-3.5 w-3.5" /> Cómo preparar la mezcla (en baldes)
+                        </p>
+                        {r.recetas.map((m) => (
+                          <div key={m.titulo}>
+                            <b>{m.titulo}:</b> {m.proporcion}
+                            <p className="text-[11px] text-muted-foreground">{m.indicacion}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {r.iaRespuesta && (
+                      <div className="whitespace-pre-line rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs leading-relaxed">
+                        <p className="mb-1 flex items-center gap-1 font-bold text-primary">
+                          <Sparkles className="h-3.5 w-3.5" /> Recomendación IA Google Gemini
+                        </p>
+                        {r.iaRespuesta}
+                      </div>
+                    )}
+
+                    {r.horasOficial + r.horasAyudante > 0 && (
+                      <p className="text-[11px] text-muted-foreground">
+                        Mano de obra estimada: <b>{fmtNum(r.horasOficial, 1)} h</b> oficial ·{" "}
+                        <b>{fmtNum(r.horasAyudante, 1)} h</b> ayudante (aprox.{" "}
+                        <b>{fmtNum((r.horasOficial + r.horasAyudante) / 8, 1)} jornales</b> de 8 h).
+                      </p>
+                    )}
+                  </div>
+                ))}
               </div>
-            ))
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
+
+              {/* Barra inferior fija al alcance del pulgar en PWA móvil */}
+              <div className="shrink-0 border-t bg-card/95 px-3 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3">
+                {escuchando && (
+                  <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
+                    <span>
+                      🎙️ <b>Escuchando sin cortes:</b> hablá tranquilo y tocá <b>Enviar audio</b>{" "}
+                      al terminar.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={detenerGrabacionSinProcesar}
+                      className="shrink-0 font-semibold underline"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                )}
+
+                <form
+                  className="flex flex-col gap-2"
+                  onSubmit={(ev) => {
+                    ev.preventDefault();
+                    if (escuchando) {
+                      const textoFinal =
+                        [textoBaseVozRef.current, textoSesionActualRef.current]
+                          .filter(Boolean)
+                          .join(" ")
+                          .trim() || consulta.trim();
+                      detenerGrabacionSinProcesar();
+                      void procesarConsulta(textoFinal);
+                    } else {
+                      void procesarConsulta(consulta);
+                    }
+                  }}
+                >
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={consulta}
+                      onChange={(ev) => {
+                        setConsulta(ev.target.value);
+                        if (escuchando) {
+                          textoBaseVozRef.current = ev.target.value;
+                          textoSesionActualRef.current = "";
+                        }
+                      }}
+                      placeholder={
+                        escuchando
+                          ? "Escuchando tu voz…"
+                          : "Escribí tu consulta, cálculo o pregunta para la IA…"
+                      }
+                      className={`h-11 flex-1 text-sm ${
+                        escuchando ? "border-destructive ring-1 ring-destructive/40" : ""
+                      }`}
+                    />
+                    <Button
+                      type="submit"
+                      disabled={consultandoIa || (!consulta.trim() && !escuchando)}
+                      className="h-11 shrink-0 px-3.5"
+                    >
+                      {consultandoIa ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Send className="h-4 w-4" />
+                      )}
+                      <span className="hidden sm:inline">Consultar</span>
+                    </Button>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {soportaVoz && (
+                      <Button
+                        type="button"
+                        variant={escuchando ? "destructive" : "outline"}
+                        onClick={toggleAudio}
+                        disabled={consultandoIa}
+                        className={`h-10 flex-1 text-xs ${escuchando ? "animate-pulse" : ""}`}
+                      >
+                        {escuchando ? (
+                          <MicOff className="h-4 w-4" />
+                        ) : (
+                          <Mic className="h-4 w-4 text-primary" />
+                        )}
+                        <span>{escuchando ? "Enviar audio grabado" : "Dictar por audio"}</span>
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={consultandoIa || !consulta.trim()}
+                      onClick={() => void procesarConsulta(consulta, true)}
+                      className="h-10 flex-1 text-xs"
+                      title="Enviar directamente a la Inteligencia Artificial Google Gemini"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-primary" />
+                      <span>Preguntar directo a IA</span>
+                    </Button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }

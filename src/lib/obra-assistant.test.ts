@@ -60,4 +60,20 @@ describe("Asistente Inteligente de Obra", () => {
     expect(res?.kind).toBe("tecnico");
     expect(res?.bullets?.length).toBeGreaterThan(3);
   });
+
+  it("delega preguntas técnicas abiertas (como cuidados al hormigonar losa con calor) a IA Gemini en vez de pedir medidas", () => {
+    const state = snapshot();
+    expect(
+      responderConsultaCompleta(
+        "¿Qué cuidados debo tener al hormigonar una losa un día de mucho calor?",
+        state,
+      ),
+    ).toBeNull();
+    expect(
+      responderConsultaCompleta("¿Cómo evitar fisuras en un revoque exterior?", state),
+    ).toBeNull();
+    expect(
+      responderConsultaCompleta("¿Conviene usar ladrillo hueco o portante en planta baja?", state),
+    ).toBeNull();
+  });
 });

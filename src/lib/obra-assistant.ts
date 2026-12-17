@@ -170,12 +170,12 @@ function extractDimensions(
     const h = Number(prod[2]);
     if (l > 0 && h > 0) return { l, h, isArea: false, isLinear: false };
   }
-  const area = s.match(/(\d+(?:\.\d+)?)\s*(?:m2|m²|metros?\s+cuadrados?)/);
+  const area = s.match(/(\d+(?:\.\d+)?)\s*(?:m2|m²|metros?\s+cuadrados?)\b/);
   if (area) {
     const a = Number(area[1]);
     if (a > 0) return { l: a, h: 1, isArea: true, isLinear: false };
   }
-  const lin = s.match(/(\d+(?:\.\d+)?)\s*(?:ml|m|mts?|metros?(?:\s+lineales)?)/);
+  const lin = s.match(/(\d+(?:\.\d+)?)\s*(?:ml|mts?|metros?(?:\s+lineales)?|m)\b/);
   if (lin) {
     const l = Number(lin[1]);
     if (l > 0) return { l, h: 1, isArea: false, isLinear: true };
@@ -262,12 +262,42 @@ export function responderConsultaObra(
   if (!clean) return null;
   const s = norm(clean);
 
-  // Evitar confundir consultas administrativas ("vencimiento", "recordatorio", "empleados") con tareas constructivas
-  if (/\bvencimientos?\b|\brecordatorios?\b|\bagenda\b|\bcitas?\b|\bempleados?\b|\bjornal(?:es)?\b|\bsaldo\s+de\s+caja\b/.test(s)) {
+  // Evitar confundir consultas administrativas o preguntas técnicas abiertas (para IA) con cálculos de medidas
+  if (
+    /\bvencimientos?\b|\brecordatorios?\b|\bagenda\b|\bcitas?\b|\bempleados?\b|\bjornal(?:es)?\b|\bsaldo\s+de\s+caja\b/.test(
+      s,
+    )
+  ) {
+    return null;
+  }
+
+  const esPreguntaAbiertaIa =
+    /\bque\s+cuidados?\b|\bcuidados?\s+al\b|\bconsejos?\b|\brecomend|\bpor\s+que\b|\bporque\b|\bcada\s+cuanto\b|\bconviene\b|\bdiferencias?\b|\bfisuras?\b|\bgrietas?\b|\bcalor\b|\bfrio\b|\bheladas?\b|\blluvias?\b|\bverano\b|\binvierno\b|\bfraguad|\bdesencofr|\bcurar\b|\bcurado\b|\btiempo\s+de\b|\bcomo\s+evitar\b|\bque\s+pasa\s+si\b|\berrores?\s+comunes?\b|\bpaso\s+a\s+paso\b|\baditivos?\b/.test(
+      s,
+    );
+
+  const pideCalculoExplicito =
+    /\bcalcul|\bpresupuest|\bcuantos?\s+material|\bcuantas?\s+bolsas|\bcuanto\s+(?:sale|cuesta|necesito|lleva|gasto)\b|\blista\s+de\s+(?:material|compra)/.test(
+      s,
+    );
+
+  if (esPreguntaAbiertaIa && !pideCalculoExplicito) {
     return null;
   }
 
   const dims = extractDimensions(clean);
+
+  // Si NO indicó medidas, solo usar ejemplo numérico si pidió explícitamente calcular/presupuestar o escribió el nombre corto del rubro (<= 3 palabras sin signos de pregunta)
+  if (!dims) {
+    const palabras = s.split(/\s+/).filter(Boolean);
+    const parecePregunta =
+      clean.includes("?") ||
+      clean.includes("¿") ||
+      /^(?:que|como|cuando|donde|cual|cuales|por|puedo|debo|hay|es|son|sirve)\b/.test(s);
+    if (!pideCalculoExplicito && (parecePregunta || palabras.length > 3)) {
+      return null;
+    }
+  }
   const quiereHidrofugo = /hidrofug|azotad|humedad|impermeab/.test(s);
   const quiereEncadenado = /\bencadenad|\bvigas?\b/.test(s);
 
@@ -670,11 +700,16 @@ export function responderConsultaCompleta(
     };
   }
 
-  // 4) Preguntas técnicas de proporciones, dosajes, mezclas o preparación (sin medidas de obra)
-  const preguntaTecnica =
-    /\bcomo\s+prepar|\bproporcion|\bdosaje|\bmezcla\s+para\b|\bcuanto\s+rinde\b|\bcomo\s+curar\b|\brecomendacion/.test(
+  // 4) Preguntas técnicas de proporciones, dosajes o mezclas rápidas (sin medidas y que no sean consultas abiertas de obra/clima/patologías para Gemini)
+  const esConsultaAbiertaParaGemini =
+    /\bque\s+cuidados?\b|\bcuidados?\s+al\b|\bconsejos?\b|\bpor\s+que\b|\bporque\b|\bcada\s+cuanto\b|\bconviene\b|\bdiferencias?\b|\bfisuras?\b|\bgrietas?\b|\bcalor\b|\bfrio\b|\bheladas?\b|\blluvias?\b|\bverano\b|\binvierno\b|\bfraguad|\bdesencofr|\bcomo\s+evitar\b|\bque\s+pasa\s+si\b|\berrores?\s+comunes?\b|\baditivos?\b/.test(
       s,
-    ) && !extractDimensions(clean);
+    );
+
+  const preguntaTecnica =
+    !esConsultaAbiertaParaGemini &&
+    /\bcomo\s+prepar|\bproporcion|\bdosaje|\bmezcla\s+para\b|\bcuanto\s+rinde\b/.test(s) &&
+    !extractDimensions(clean);
 
   if (preguntaTecnica) {
     const h21 = DOSAJES_HORMIGON.h21;
