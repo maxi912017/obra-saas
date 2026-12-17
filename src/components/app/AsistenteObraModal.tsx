@@ -171,11 +171,11 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
   const llamarGeminiIntegrado = async (
     pregunta: string,
     localContext?: string,
-  ): Promise<string | null> => {
+  ): Promise<{ answer: string | null; cardShown?: boolean }> => {
     const token = cloud.session?.access_token;
     if (!token) {
       toast.error("Iniciá sesión para usar las consultas avanzadas con IA Gemini.");
-      return null;
+      return { answer: null };
     }
 
     setConsultandoIa(true);
@@ -206,31 +206,64 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
         if (data.code === "trial_limit_reached") {
           saveLocalDailyIaUsage(TRIAL_DAILY_LIMIT);
           setIaUsadasHoy(TRIAL_DAILY_LIMIT);
-          toast.error(
+          const msg =
             data.error ??
-              "Alcanzaste tus 3 consultas gratis de hoy con IA Gemini. Pasate a Plan Premium para desbloquear el cupo completo.",
-          );
-          return null;
+            "Alcanzaste tus 3 consultas gratis de hoy con IA Gemini. Pasate a Plan Premium para desbloquear el cupo completo.";
+          toast.error(msg);
+          const limitCard: RespuestaAsistente = {
+            kind: "operativo",
+            pregunta,
+            titulo: "Cupo diario gratuito de IA alcanzado (3/3 hoy)",
+            resumenMedidas: "Desbloqueá hasta 40 consultas IA diarias con Plan Premium",
+            textoRespuesta: `${msg}\n\nRecordá que podés seguir consultando sin límite cálculos de materiales, presupuestos, vencimientos de hoy, pagos a empleados y mezclas.`,
+            patch: {},
+            pedido: [],
+            recetas: [],
+            horasOficial: 0,
+            horasAyudante: 0,
+          };
+          setHistorial((prev) => [limitCard, ...prev.slice(0, 11)]);
+          return { answer: null, cardShown: true };
         }
         if (data.code === "missing_api_key") {
           toast.info("Abriendo consulta en Google Gemini externo…");
           await abrirEnGemini(
             `${pregunta}\n\n${localContext ? `Contexto calculado:\n${localContext}` : ""}`,
           );
-          return null;
+          return { answer: null, cardShown: true };
+        }
+        if (data.code === "gemini_quota_exceeded" || data.code === "gemini_busy") {
+          const msg =
+            data.error ??
+            "Se alcanzó el límite gratuito momentáneo de consultas de IA. Esperá un minuto e intentá de nuevo.";
+          toast.warning(msg);
+          const quotaCard: RespuestaAsistente = {
+            kind: "operativo",
+            pregunta,
+            titulo: "Límite gratuito momentáneo de IA alcanzado",
+            resumenMedidas: "Los cálculos, presupuestos, vencimientos y mezclas siguen sin límite",
+            textoRespuesta: msg,
+            patch: {},
+            pedido: [],
+            recetas: [],
+            horasOficial: 0,
+            horasAyudante: 0,
+          };
+          setHistorial((prev) => [quotaCard, ...prev.slice(0, 11)]);
+          return { answer: null, cardShown: true };
         }
         toast.error(data.error ?? "No se pudo consultar a IA Gemini en este momento.");
-        return null;
+        return { answer: null };
       }
 
       const nextUsed =
         typeof data.usedToday === "number" ? data.usedToday : iaUsadasHoy + 1;
       saveLocalDailyIaUsage(nextUsed);
       setIaUsadasHoy(nextUsed);
-      return data.answer;
+      return { answer: data.answer };
     } catch {
       toast.error("Error de red al conectar con IA Gemini.");
-      return null;
+      return { answer: null };
     } finally {
       setConsultandoIa(false);
     }
@@ -249,7 +282,7 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
 
     // Consulta abierta: usar IA Gemini integrada con control de cupo por plan
     setConsulta("");
-    const answer = await llamarGeminiIntegrado(limpio);
+    const { answer, cardShown } = await llamarGeminiIntegrado(limpio);
     if (answer) {
       const iaCard: RespuestaAsistente = {
         kind: "ia",
@@ -264,7 +297,7 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
         horasAyudante: 0,
       };
       setHistorial((prev) => [iaCard, ...prev.slice(0, 11)]);
-    } else {
+    } else if (!cardShown) {
       // Dejar tarjeta guía útil si se agotó el cupo o no hay sesión
       const fallbackCard: RespuestaAsistente = {
         kind: "operativo",
@@ -395,7 +428,7 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
         ? `Dame consejos prácticos de obra, orden de ejecución, proporción en baldes y cuidados clave para: ${r.pregunta}`
         : r.pregunta;
 
-    const answer = await llamarGeminiIntegrado(preguntaAmpliada, resumenLocal);
+    const { answer } = await llamarGeminiIntegrado(preguntaAmpliada, resumenLocal);
     if (answer) {
       setHistorial((prev) =>
         prev.map((item, i) => (i === idx ? { ...item, iaRespuesta: answer } : item)),

@@ -215,12 +215,42 @@ export const Route = createFileRoute("/api/ia/assistant")({
             remainingToday: Math.max(0, limitToday - newUsed),
           });
         } catch (err) {
-          const msg = err instanceof Error ? err.message : "Error de conexión con Google Gemini.";
+          const rawMsg = err instanceof Error ? err.message : String(err ?? "");
+          const isQuota = /429|quota|resource_exhausted|rate.?limit|too many requests|exceeded/i.test(
+            rawMsg,
+          );
+          const isOverloaded = /503|unavailable|overloaded|busy/i.test(rawMsg);
+
+          if (isQuota) {
+            return Response.json(
+              {
+                ok: false,
+                code: "gemini_quota_exceeded",
+                error:
+                  "Se alcanzó momentáneamente el límite de consultas seguidas del servicio gratuito de Inteligencia Artificial (cupo por minuto o diario). Esperá un minuto y volvé a intentar. Los cálculos de materiales, presupuestos, agenda y mezclas siguen funcionando sin límite.",
+              },
+              { status: 429 },
+            );
+          }
+
+          if (isOverloaded) {
+            return Response.json(
+              {
+                ok: false,
+                code: "gemini_busy",
+                error:
+                  "El servicio de Inteligencia Artificial de Google tiene mucha demanda en este instante. Probá nuevamente en unos segundos.",
+              },
+              { status: 503 },
+            );
+          }
+
           return Response.json(
             {
               ok: false,
               code: "ai_error",
-              error: `No se pudo completar la consulta con Gemini (${msg.slice(0, 140)}).`,
+              error:
+                "No se pudo conectar con la Inteligencia Artificial en este momento. Verificá tu conexión o intentá en unos segundos.",
             },
             { status: 502 },
           );

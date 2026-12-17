@@ -122,8 +122,11 @@ function Configuracion() {
   }, [cloud.session?.user?.id, cloud.vaultStatus]);
 
   const exportar = () => {
-    const data = JSON.stringify({ app: "ARConstructora", ...snapshot() }, null, 2);
-    downloadBlob(new Blob([data], { type: "application/json" }), `respaldo-ar-${Date.now()}.json`);
+    const data = JSON.stringify({ app: "ObraPro", ...snapshot() }, null, 2);
+    downloadBlob(
+      new Blob([data], { type: "application/json" }),
+      `respaldo-obrapro-${Date.now()}.json`,
+    );
     toast.success("Respaldo descargado.");
   };
 
@@ -397,22 +400,104 @@ function Configuracion() {
               )}
             </div>
           </div>
-          <div className="mt-3 rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs">
-            <p className="mb-1.5 font-semibold">Ventajas del Plan Premium</p>
-            <ul className="grid gap-1 text-muted-foreground sm:grid-cols-2">
-              <li className="flex items-center gap-1.5">
-                <Check className="h-3.5 w-3.5 text-emerald-600" /> PDFs sin marca de agua de prueba
-              </li>
-              <li className="flex items-center gap-1.5">
-                <Check className="h-3.5 w-3.5 text-emerald-600" /> Tu propio logo y matrícula en reportes
-              </li>
-              <li className="flex items-center gap-1.5">
-                <Check className="h-3.5 w-3.5 text-emerald-600" /> Funciones nuevas y actualizaciones gratis
-              </li>
-              <li className="flex items-center gap-1.5">
-                <Check className="h-3.5 w-3.5 text-emerald-600" /> Sincronizado en PC y celular (PWA)
-              </li>
-            </ul>
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            <div className="rounded-xl border bg-muted/30 p-3.5 text-xs">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-sm font-bold">Incluido en Plan Gratis (Demo)</p>
+                <span className="rounded-full border bg-background px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                  {livePricing.trialDays} días de prueba
+                </span>
+              </div>
+              <ul className="space-y-1.5 text-muted-foreground">
+                <li className="flex items-start gap-1.5">
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                  <span>
+                    Calculadora de materiales con redondeo comercial de corralón y cálculo rápido por
+                    ambiente o medidas.
+                  </span>
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                  <span>
+                    Asistente de Obra por voz y texto: cálculos, presupuestos estimados, vencimientos
+                    de hoy, pagos a personal y recetas de mezclas sin límite.
+                  </span>
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                  <span>
+                    <b>3 consultas diarias gratis con IA Google Gemini</b> para preguntas técnicas
+                    abiertas.
+                  </span>
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                  <span>
+                    Control de obras, agenda con alertas, caja, jornales y referencia salarial UOCRA.
+                  </span>
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                  <span>
+                    Sincronización cifrada en PC y celular instalable (PWA) + exportación de PDFs con
+                    marca de agua de prueba.
+                  </span>
+                </li>
+              </ul>
+            </div>
+
+            <div className="rounded-xl border border-primary/35 bg-primary/5 p-3.5 text-xs">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-sm font-bold text-primary">
+                  <Sparkles className="h-4 w-4" /> Todo lo que suma el Plan Premium
+                </p>
+                <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground">
+                  Completo
+                </span>
+              </div>
+              <ul className="space-y-1.5 text-foreground/90">
+                <li className="flex items-start gap-1.5">
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>
+                    <b>PDFs profesionales sin marca de agua</b> listos para entregar a tus clientes.
+                  </span>
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>
+                    <b>Logo propio de tu empresa</b> (con editor de recorte y tamaño) +{" "}
+                    <b>colores de marca</b> personalizados en tus presupuestos PDF.
+                  </span>
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>
+                    <b>IA Google Gemini ampliada (hasta 40 consultas por día)</b> por voz o texto
+                    dentro de la app.
+                  </span>
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>
+                    <b>Guardar y restaurar backups en la nube</b> + descarga de respaldo local en
+                    archivo (<code>.json</code>).
+                  </span>
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>
+                    <b>Archivos en la nube por obra</b> (planos PDF, comprobantes, recibos y fotos).
+                  </span>
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>
+                    <b>Todas las funciones nuevas futuras incluidas gratis</b> + soporte técnico
+                    directo por WhatsApp.
+                  </span>
+                </li>
+              </ul>
+            </div>
           </div>
         </Panel>
       )}
