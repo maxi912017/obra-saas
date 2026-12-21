@@ -871,6 +871,18 @@ async function loadProfileAndSync(session: Session | null) {
   }
 
   lastLoadedUserId = session.user.id;
+  if (typeof window !== "undefined" && session.access_token) {
+    const portalBase = PORTAL_URL.replace(/\/$/, "");
+    void fetch(`${portalBase}/api/notify/login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({ appSlug: APP_SLUG }),
+      keepalive: true,
+    }).catch(() => {});
+  }
   const [{ data, error }, { data: licRow }] = await Promise.all([
     sb
       .from("profiles")
