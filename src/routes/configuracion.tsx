@@ -21,6 +21,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { AyudaSeccion } from "@/components/app/AyudaSeccion";
 import { Metric, ModuloHeader, Panel, Vacio } from "@/components/app/Modulo";
 import { snapshot, restoreSnapshot, useAppState } from "@/lib/obras-store";
 import {
@@ -165,6 +166,7 @@ function Configuracion() {
     <div className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6">
       <ModuloHeader kicker="Sistema" title="Configuración">
         <div className="flex flex-wrap items-center gap-2">
+          <AyudaSeccion seccion="configuracion" />
           <CloudStatusBar hideLicense />
           <Button asChild variant="outline" size="sm">
             <Link to="/calculadora">

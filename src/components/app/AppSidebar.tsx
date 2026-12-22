@@ -21,6 +21,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { DESCRIPCIONES_SIDEBAR } from "@/lib/ayuda-contenido";
 import { useEmpresaProfile } from "@/lib/empresa-profile";
 import { ErrorLogButton } from "./ErrorLogButton";
 
@@ -95,7 +96,11 @@ export function AppSidebar() {
                   <SidebarMenuButton
                     asChild
                     isActive={isSectionActive(path, item.url)}
-                    tooltip={item.title}
+                    tooltip={
+                      collapsed
+                        ? `${item.title} — ${DESCRIPCIONES_SIDEBAR[item.url] ?? ""}`
+                        : (DESCRIPCIONES_SIDEBAR[item.url] ?? item.title)
+                    }
                   >
                     <Link to={item.url} onClick={() => setOpenMobile(false)}>
                       <item.icon className="h-4 w-4" />

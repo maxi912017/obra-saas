@@ -37,6 +37,7 @@ import {
 import { ObraCard } from "@/components/app/ObraCard";
 import { ObraDialog } from "@/components/app/ObraDialog";
 import { AsistenteObraModal } from "@/components/app/AsistenteObraModal";
+import { AyudaSeccion } from "@/components/app/AyudaSeccion";
 import {
   addRecordatorio,
   ESTADOS,
@@ -352,7 +353,10 @@ function Dashboard() {
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
             Inicio y Agenda
           </p>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{saludo}</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{saludo}</h1>
+            <AyudaSeccion seccion="inicio" />
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <AsistenteObraModal />

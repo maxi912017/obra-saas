@@ -32,6 +32,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { AyudaSeccion } from "@/components/app/AyudaSeccion";
 import { Metric, ModuloHeader, Panel, Vacio } from "@/components/app/Modulo";
 import { addNota, deleteNota, useAppState } from "@/lib/obras-store";
 import {
@@ -258,6 +259,7 @@ function DocumentosPage() {
         title="Archivos de obra"
         desc="Centralizá planos en PDF, comprobantes, recibos, fotos de avance y notas en tu nube privada cifrada."
       >
+        <AyudaSeccion seccion="documentos" />
         {puedeEditar && (
           <Button onClick={() => abrirModalSubida()}>
             <Upload className="h-4 w-4" /> Subir archivo

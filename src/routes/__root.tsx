@@ -25,7 +25,9 @@ import { isSupabaseConfigured } from "../lib/supabase";
 import { AsistenteObraModal } from "@/components/app/AsistenteObraModal";
 import { AuthGate, LicenseBadge, TrialBanner } from "@/components/app/AuthGate";
 import { InstallAppButton } from "@/components/app/InstallAppButton";
+import { MobileBottomNav } from "@/components/app/MobileBottomNav";
 import { PrivacyToggle } from "@/components/app/PrivacyToggle";
+import { QuickTourDialog } from "@/components/app/QuickTourDialog";
 import { UserMenu } from "@/components/app/UserMenu";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -243,14 +245,16 @@ function RootComponent() {
                   </div>
                 </div>
               )}
-              <main className="flex-1">
+              <main className="flex-1 pb-20 md:pb-0">
                 {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
                 <Outlet />
               </main>
             </div>
           </div>
+          <MobileBottomNav />
         </SidebarProvider>
       </AuthGate>
+      <QuickTourDialog />
       <Toaster richColors position="top-center" />
     </QueryClientProvider>
   );

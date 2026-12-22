@@ -25,6 +25,7 @@ import {
   MessageCircle,
   Mic,
   MicOff,
+  Plus,
   Send,
   Sparkles,
   Trash2,
@@ -33,8 +34,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { ejecutarAccionAsistente, type ModoCreacionAsistente } from "@/lib/assistant-actions";
+import {
+  agregarItemsAPresupuestoObra,
+  construirItemsPresupuestoDesdeTexto,
+  ejecutarAccionAsistente,
+  type ModoCreacionAsistente,
+} from "@/lib/assistant-actions";
 import { APP_SLUG, PORTAL_URL, useCloudStatus } from "@/lib/cloud-sync";
+import type { PresupuestoItem } from "@/lib/computo/calc";
 import { MATERIALES } from "@/lib/computo/data";
 import { fmtMoney, fmtNum } from "@/lib/format";
 import {
@@ -143,6 +150,8 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [consulta, setConsulta] = useState("");
   const [historial, setHistorial] = useState<RespuestaAsistente[]>([]);
+  const [borradorItems, setBorradorItems] = useState<PresupuestoItem[]>([]);
+  const [modoMultiAudio, setModoMultiAudio] = useState(false);
   const [obraDestino, setObraDestino] = useState<string>("__nueva__");
   const [incluirPdfAlCrear, setIncluirPdfAlCrear] = useState(false);
   const [creandoModulo, setCreandoModulo] = useState(false);
@@ -317,6 +326,12 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
     const limpio = texto.trim();
     if (!limpio) return;
     setMostrarSugerencias(false);
+
+    if (modoMultiAudio && !forzarSoloIa) {
+      sumarTextoABorrador(limpio);
+      setConsulta("");
+      return;
+    }
 
     if (!forzarSoloIa) {
       const localRes = responderConsultaCompleta(limpio, appState);
@@ -546,6 +561,49 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
     toast.success("Consulta copiada. Pegala en Gemini si querés seguir conversando.");
   };
 
+  const sumarTextoABorrador = (texto: string) => {
+    const nuevos = construirItemsPresupuestoDesdeTexto(texto, appState);
+    if (nuevos.length === 0) return;
+    setBorradorItems((prev) => [...prev, ...nuevos]);
+    toast.success(
+      `Se sum${nuevos.length === 1 ? "ó 1 ítem" : `aron ${nuevos.length} ítems`} al presupuesto. Podés grabar otro audio o pasarlos ahora.`,
+    );
+    scrollAlTopeResultados();
+  };
+
+  const patchBorradorItem = (id: string, patch: Partial<PresupuestoItem>) => {
+    setBorradorItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)));
+  };
+
+  const delBorradorItem = (id: string) => {
+    setBorradorItems((prev) => prev.filter((it) => it.id !== id));
+  };
+
+  const pasarBorradorAPresupuesto = () => {
+    if (borradorItems.length === 0) return;
+    const res = agregarItemsAPresupuestoObra({
+      items: borradorItems,
+      obras,
+      settings: appState.settings,
+      obraDestinoId: obraDestino,
+      alcance: "completo",
+      reemplazar: false,
+    });
+    toast.success(`Se pasaron ${borradorItems.length} ítems al presupuesto de "${res.obra.nombre}".`);
+    setBorradorItems([]);
+    setModoMultiAudio(false);
+    setOpen(false);
+    void navigate({
+      to: "/calculadora",
+      search: { obra: res.obra.id, tab: "presupuesto" },
+    });
+  };
+
+  const totalBorrador = borradorItems.reduce(
+    (s, it) => s + (it.costoMateriales || 0) + (it.costoManoObra || 0),
+    0,
+  );
+
   const ejecutarEnModulo = async (r: RespuestaAsistente, modo: ModoCreacionAsistente) => {
     setCreandoModulo(true);
     try {
@@ -711,6 +769,136 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
                   )}
                 </div>
 
+                {/* Modo multi-audio incremental para armar presupuestos por ítems */}
+                <div className="space-y-2 rounded-xl border border-primary/25 bg-primary/5 px-3 py-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setModoMultiAudio((v) => !v)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                        modoMultiAudio
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "bg-background text-foreground hover:border-primary/50"
+                      }`}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {modoMultiAudio
+                        ? "Modo Varios Audios ACTIVO (cada audio suma un ítem)"
+                        : "Armar presupuesto por ítems (varios audios)"}
+                    </button>
+                    {borradorItems.length > 0 && (
+                      <span className="font-bold text-primary tabular">
+                        {borradorItems.length} ítem{borradorItems.length > 1 ? "s" : ""} ·{" "}
+                        {fmtMoney(totalBorrador)}
+                      </span>
+                    )}
+                  </div>
+
+                  {modoMultiAudio && borradorItems.length === 0 && (
+                    <p className="text-[11px] leading-snug text-muted-foreground">
+                      Grabá o escribí un ítem por vez (ej. Audio 1: <i>“pared de 8 x 2,60”</i>,
+                      Audio 2: <i>“revoque exterior 20 m²”</i>, Audio 3: <i>“limpieza de obra”</i>).
+                      Cada uno se agrega acá abajo con costo estimado UOCRA editable.
+                    </p>
+                  )}
+
+                  {borradorItems.length > 0 && (
+                    <div className="space-y-2 pt-1">
+                      <div className="max-h-56 space-y-1.5 overflow-y-auto pr-0.5">
+                        {borradorItems.map((it) => (
+                          <div
+                            key={it.id}
+                            className="space-y-1.5 rounded-lg border bg-background p-2"
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <Input
+                                value={it.descripcion}
+                                onChange={(e) =>
+                                  patchBorradorItem(it.id, { descripcion: e.target.value })
+                                }
+                                className="h-8 flex-1 text-xs"
+                                placeholder="Descripción del ítem"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => delBorradorItem(it.id)}
+                                className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                aria-label="Quitar ítem"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-3 gap-1.5">
+                              <div className="text-[10px] text-muted-foreground">
+                                <span className="block">Cant. ({it.unidad})</span>
+                                <span className="font-semibold text-foreground tabular">
+                                  {fmtNum(it.cantidad, 2)} {it.unidad}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="block text-[10px] text-muted-foreground">
+                                  Mat. ($)
+                                </span>
+                                <Input
+                                  type="number"
+                                  min="0"
+                                  inputMode="decimal"
+                                  value={it.costoMateriales || ""}
+                                  placeholder="0"
+                                  onChange={(e) =>
+                                    patchBorradorItem(it.id, {
+                                      costoMateriales: Number(e.target.value) || 0,
+                                    })
+                                  }
+                                  className="h-7 text-right text-xs tabular"
+                                />
+                              </div>
+                              <div>
+                                <span className="block text-[10px] text-muted-foreground">
+                                  M.O. ($)
+                                </span>
+                                <Input
+                                  type="number"
+                                  min="0"
+                                  inputMode="decimal"
+                                  value={it.costoManoObra || ""}
+                                  placeholder="0"
+                                  onChange={(e) =>
+                                    patchBorradorItem(it.id, {
+                                      costoManoObra: Number(e.target.value) || 0,
+                                    })
+                                  }
+                                  className="h-7 text-right text-xs tabular"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 text-xs text-muted-foreground"
+                          onClick={() => setBorradorItems([])}
+                        >
+                          Vaciar lista
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-9 text-xs font-bold"
+                          onClick={pasarBorradorAPresupuesto}
+                        >
+                          <DollarSign className="h-3.5 w-3.5" /> Pasar {borradorItems.length} ítem
+                          {borradorItems.length > 1 ? "s" : ""} a Presupuesto
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 {sugerenciasVisibles && (
                   <div className="space-y-2.5 rounded-xl border bg-card p-3">
                     <p className="text-xs text-muted-foreground">
@@ -776,6 +964,14 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
                             <Sparkles className="h-3.5 w-3.5 text-primary" /> Ampliar con IA
                           </Button>
                         )}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-xs"
+                          onClick={() => sumarTextoABorrador(r.pregunta)}
+                        >
+                          <Plus className="h-3.5 w-3.5 text-primary" /> Sumar ítem
+                        </Button>
                         <Button
                           size="sm"
                           variant="outline"
@@ -1026,12 +1222,15 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
                       type="button"
                       variant="outline"
                       disabled={consultandoIa || !consulta.trim()}
-                      onClick={() => void procesarConsulta(consulta, true)}
+                      onClick={() => {
+                        sumarTextoABorrador(consulta);
+                        setConsulta("");
+                      }}
                       className="h-10 flex-1 text-xs"
-                      title="Enviar directamente a la Inteligencia Artificial Google Gemini"
+                      title="Sumar el texto actual como ítem editable de presupuesto"
                     >
-                      <Sparkles className="h-3.5 w-3.5 text-primary" />
-                      <span>Preguntar directo a IA</span>
+                      <Plus className="h-3.5 w-3.5 text-primary" />
+                      <span>Sumar al presupuesto</span>
                     </Button>
                   </div>
                 </form>

@@ -4,6 +4,7 @@ import { Calculator, FolderOpen, HardHat, Plus, Search, ShoppingCart } from "luc
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AyudaSeccion } from "@/components/app/AyudaSeccion";
 import { CatalogoModal } from "@/components/app/CatalogoModal";
 import { ModuloHeader, Panel, Vacio } from "@/components/app/Modulo";
 import { ObraCard } from "@/components/app/ObraCard";
@@ -16,7 +17,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/obras/")({
   head: () => ({
     meta: [
-      { title: "Obras y Cómputos — AR Constructora" },
+      { title: "Obras y Cómputos — ObraPro" },
       {
         name: "description",
         content: "Gestión de obras, cómputos métricos, compras, documentos y fotos.",
@@ -44,6 +45,7 @@ function ObrasYComputos() {
   return (
     <div className="mx-auto w-full max-w-7xl space-y-5 p-4 sm:p-6">
       <ModuloHeader kicker="Operación" title="Obras y Cómputos">
+        <AyudaSeccion seccion="obras" />
         <CatalogoModal />
         <Button asChild variant="outline" size="sm">
           <Link to="/calculadora">

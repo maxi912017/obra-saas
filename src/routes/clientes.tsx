@@ -29,6 +29,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { AyudaSeccion } from "@/components/app/AyudaSeccion";
 import { Metric, ModuloHeader, Panel, Vacio } from "@/components/app/Modulo";
 import { ObraDialog } from "@/components/app/ObraDialog";
 import {
@@ -345,6 +346,7 @@ function Clientes() {
     <div className="mx-auto w-full max-w-7xl space-y-5 p-4 sm:p-6">
       <ModuloHeader kicker="Directorio" title="Contactos">
         <div className="flex flex-wrap gap-2">
+          <AyudaSeccion seccion="clientes" />
           <Button
             variant="outline"
             size="sm"

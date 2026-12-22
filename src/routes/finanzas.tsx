@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AyudaSeccion } from "@/components/app/AyudaSeccion";
 import { ModuloHeader, Panel, Vacio } from "@/components/app/Modulo";
 import {
   addMovimiento,
@@ -455,6 +456,7 @@ function PagosYCaja() {
   return (
     <div className="mx-auto w-full max-w-7xl space-y-5 p-4 sm:p-6">
       <ModuloHeader kicker="Finanzas" title="Pagos y Caja">
+        <AyudaSeccion seccion="finanzas" />
         <Button asChild variant="outline" size="sm">
           <Link to="/personal">
             <HardHat className="h-4 w-4" /> Empleados

@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, Calculator, ChevronDown, CloudUpload, FileDown, FileText, FolderOpen, Info, Plus, Save, Share2, Sparkles, Trash2 } from "lucide-react";
+import { AlertTriangle, Calculator, ChevronDown, CloudUpload, FileDown, FileText, FolderOpen, Info, MessageCircle, MoreVertical, Plus, Save, Share2, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -12,12 +12,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { AyudaSeccion } from "@/components/app/AyudaSeccion";
 import { ObraDialog } from "@/components/app/ObraDialog";
+import { PreExportCheckDialog, auditarDatosPreEnvio, type PreExportModo } from "@/components/app/PreExportCheckDialog";
 import { PrintReport } from "@/components/app/PrintReport";
 import { CatalogoModal } from "@/components/app/CatalogoModal";
 import { PlanillaLocalesPanel } from "@/components/app/PlanillaLocalesPanel";
@@ -25,6 +33,8 @@ import { PresupuestoPanel } from "@/components/app/PresupuestoPanel";
 import { CalculoRapidoPanel } from "@/components/app/CalculoRapidoPanel";
 import { MiniCalcDimensional } from "@/components/app/MiniCalcDimensional";
 import { QtyStepperInput } from "@/components/app/QtyStepperInput";
+import { completarCostosEstimadosItems } from "@/lib/assistant-actions";
+import { useEmpresaProfile } from "@/lib/empresa-profile";
 import { blankObra, newId, parseProyecto, updateSettings, upsertObra, useAppState, type Obra } from "@/lib/obras-store";
 import {
   auditoriaPorM2,
@@ -195,7 +205,14 @@ function Calculadora() {
     toast.success("Cómputo guardado en la obra");
   };
 
+  const empresa = useEmpresaProfile();
   const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
+  const [shareDialogOpen, setShareDialogOpen] = useState(false);
+  const [preCheckState, setPreCheckState] = useState<{
+    open: boolean;
+    modo: PreExportModo;
+    overridePdfSecciones?: Partial<PdfSecciones>;
+  }>({ open: false, modo: "pdf" });
   const [pdfSecciones, setPdfSecciones] = useState<PdfSecciones>(DEFAULT_PDF_SECCIONES);
   const [soloCargadas, setSoloCargadas] = useState(false);
   const [activeTab, setActiveTab] = useState<string>(() => search.tab || "rapido");
@@ -203,7 +220,7 @@ function Calculadora() {
     if (search.tab) setActiveTab(search.tab);
   }, [search.tab]);
 
-  const descargarPdf = async (overrideSecciones?: Partial<PdfSecciones>) => {
+  const ejecutarDescargaPdf = async (overrideSecciones?: Partial<PdfSecciones>) => {
     try {
       const blob = await pdfComputo({
         obra: draft,
@@ -222,6 +239,37 @@ function Calculadora() {
       setPdfDialogOpen(false);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "No se pudo generar el PDF");
+    }
+  };
+
+  const descargarPdf = async (overrideSecciones?: Partial<PdfSecciones>) => {
+    const effSec = overrideSecciones ? { ...pdfSecciones, ...overrideSecciones } : pdfSecciones;
+    const audit = auditarDatosPreEnvio({
+      modo: "pdf",
+      obraNombre: draft.nombre,
+      presupuestoConfig,
+      incluyePresupuestoEnPdf: effSec.presupuesto && presupuestoConfig.items.length > 0,
+      empresaNombre: empresa.nombreEmpresa,
+    });
+    if (audit.tieneProblemas) {
+      setPdfDialogOpen(false);
+      setPreCheckState({
+        open: true,
+        modo: "pdf",
+        ...(overrideSecciones ? { overridePdfSecciones: overrideSecciones } : {}),
+      });
+      return;
+    }
+    await ejecutarDescargaPdf(overrideSecciones);
+  };
+
+  const completarPreciosPreCheck = () => {
+    const { items, actualizados } = completarCostosEstimadosItems(presupuestoConfig.items, settings);
+    if (actualizados > 0) {
+      setPresupuestoConfig({ ...presupuestoConfig, items });
+      toast.success(`Se completaron ${actualizados} ítems con referencia UOCRA y materiales.`);
+    } else {
+      toast.info("Completá manualmente los ítems libres que no tienen horas cargadas.");
     }
   };
 
@@ -247,7 +295,7 @@ function Calculadora() {
         nombreArchivo: `${slug(draft.nombre)}.pdf`,
         ...(source ? { obraId: draft.id } : {}),
       });
-      toast.success("PDF guardado en la nube (Storage).");
+      toast.success("PDF guardado en tu nube privada.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "No se pudo subir el PDF");
     } finally {
@@ -269,7 +317,7 @@ function Calculadora() {
 
   const extras = sueltas.filter((l) => l.nombre.trim() && l.cantidad > 0);
 
-  const share = async () => {
+  const shareCorralon = async () => {
     const lines = pedido.map((l) => `• ${MATERIALES[l.key].nombre}: ${fmtNum(l.comercial.cantidad)} ${l.comercial.unidad}`);
     const text = `ObraPro — Pedido de materiales\n${draft.nombre}\n\n${[...lines, ...extras.map((l) => `• ${l.nombre}: ${fmtNum(l.cantidad)} ${l.unidad}`)].join("\n")}`;
     if (navigator.share) {
@@ -280,7 +328,46 @@ function Calculadora() {
         /* cancelado */
       }
     }
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+  };
+
+  const sharePresupuestoWhatsapp = () => {
+    const activos = presupuestoConfig.items.filter((i) => i.incluido);
+    const esCompleto = presupuestoConfig.alcance === "completo";
+    const lines = activos.map((it) => {
+      const sub = (esCompleto ? it.costoMateriales : 0) + it.costoManoObra;
+      return `• ${it.descripcion || "Ítem"} (${fmtNum(it.cantidad, 2)} ${it.unidad}): ${fmtMoney(sub)}`;
+    });
+    const text = [
+      `*Presupuesto — ${draft.nombre}*`,
+      esCompleto ? "Modalidad: Trabajo completo (Materiales + Mano de Obra)" : "Modalidad: Solo Mano de Obra",
+      "",
+      ...lines,
+      "",
+      `*TOTAL ESTIMADO: ${fmtMoney(presupuestoResumen.precioFinal)}*`,
+      empresa.nombreEmpresa ? `\n${empresa.nombreEmpresa}${empresa.telefono ? ` · ${empresa.telefono}` : ""}` : "",
+    ]
+      .filter((x) => x !== undefined)
+      .join("\n");
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+  };
+
+  const solicitarSharePresupuesto = () => {
+    const audit = auditarDatosPreEnvio({
+      modo: "whatsapp_presupuesto",
+      obraNombre: draft.nombre,
+      presupuestoConfig,
+    });
+    if (audit.tieneProblemas) {
+      setShareDialogOpen(false);
+      setPreCheckState({ open: true, modo: "whatsapp_presupuesto" });
+      return;
+    }
+    sharePresupuestoWhatsapp();
+  };
+
+  const share = () => {
+    setShareDialogOpen(true);
   };
 
   const rubros = Object.keys(RUBROS) as RubroKey[];
@@ -291,20 +378,53 @@ function Calculadora() {
         <section className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.25em] text-primary">Cómputo métrico</p>
-            <h1 className="font-display text-3xl font-bold sm:text-4xl">Calculadora de materiales</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Cómputo de materiales, mano de obra y presupuestos para tu obra.</p>
+            <div className="flex items-center gap-2">
+              <h1 className="font-display text-3xl font-bold sm:text-4xl">Calculadora de materiales</h1>
+              <AyudaSeccion seccion="calculadora" />
+            </div>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Separamos el <b>cálculo físico (corralón)</b> del <b>presupuesto en pesos (cliente)</b> para que sea más rápido.
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={save} className="h-11 md:h-9"><Save className="h-4 w-4" /> Guardar proyecto para continuar más tarde{dirty ? " *" : ""}</Button>
-            <Button variant="outline" onClick={() => fileRef.current?.click()} className="h-11 md:h-9"><FolderOpen className="h-4 w-4" /> Cargar proyecto guardado</Button>
-            <Button variant="outline" onClick={() => setPdfDialogOpen(true)} className="h-11 md:h-9"><FileDown className="h-4 w-4" /> Descargar PDF</Button>
-            <CatalogoModal />
-            {cloud.configured && cloud.session && canEditCloud(cloud.profile) && (
-              <Button variant="outline" onClick={guardarPdfNube} disabled={subiendoPdf} className="h-11 md:h-9">
-                <CloudUpload className="h-4 w-4" /> {subiendoPdf ? "Subiendo…" : "Guardar PDF en nube"}
-              </Button>
-            )}
-            <Button variant="outline" onClick={share} disabled={pedido.length === 0 && extras.length === 0} className="h-11 md:h-9"><Share2 className="h-4 w-4" /> Compartir pedido</Button>
+            <Button onClick={save} className="h-10 md:h-9"><Save className="h-4 w-4" /> Guardar{dirty ? " *" : ""}</Button>
+            <Button variant="outline" onClick={() => setPdfDialogOpen(true)} className="h-10 md:h-9"><FileDown className="h-4 w-4" /> Descargar PDF</Button>
+            <Button
+              variant="outline"
+              onClick={share}
+              disabled={pedido.length === 0 && extras.length === 0 && presupuestoConfig.items.length === 0}
+              className="h-10 md:h-9"
+            >
+              <Share2 className="h-4 w-4" /> Compartir
+            </Button>
+            <div className="hidden flex-wrap items-center gap-2 md:flex">
+              <Button variant="outline" onClick={() => fileRef.current?.click()} className="h-9"><FolderOpen className="h-4 w-4" /> Cargar .json</Button>
+              <CatalogoModal />
+              {cloud.configured && cloud.session && canEditCloud(cloud.profile) && (
+                <Button variant="outline" onClick={guardarPdfNube} disabled={subiendoPdf} className="h-9">
+                  <CloudUpload className="h-4 w-4" /> {subiendoPdf ? "Subiendo…" : "Guardar PDF en nube"}
+                </Button>
+              )}
+            </div>
+            <div className="md:hidden">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="icon" className="h-10 w-10" aria-label="Más acciones">
+                    <MoreVertical className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => fileRef.current?.click()}>
+                    <FolderOpen className="mr-2 h-4 w-4" /> Cargar proyecto guardado (.json)
+                  </DropdownMenuItem>
+                  {cloud.configured && cloud.session && canEditCloud(cloud.profile) && (
+                    <DropdownMenuItem onClick={() => void guardarPdfNube()} disabled={subiendoPdf}>
+                      <CloudUpload className="mr-2 h-4 w-4" /> {subiendoPdf ? "Subiendo…" : "Guardar PDF en nube"}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
             <input
               ref={fileRef}
               type="file"
@@ -357,13 +477,21 @@ function Calculadora() {
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="h-auto w-full flex-wrap justify-start">
-            <TabsTrigger value="rapido">1 · Cálculo rápido</TabsTrigger>
-            <TabsTrigger value="analitico">2 · Cómputo completo</TabsTrigger>
+            <TabsTrigger value="rapido">1 · Cálculo rápido (Corralón)</TabsTrigger>
+            <TabsTrigger value="analitico">2 · Cómputo detallado</TabsTrigger>
             <TabsTrigger value="parametrico">3 · Rápido por m²</TabsTrigger>
-            <TabsTrigger value="pedido">4 · Pedido de corralón</TabsTrigger>
-            <TabsTrigger value="mano">5 · Mano de obra y costos</TabsTrigger>
-            <TabsTrigger value="presupuesto">6 · Presupuesto comercial</TabsTrigger>
+            <TabsTrigger value="pedido">4 · Lista de materiales</TabsTrigger>
+            <TabsTrigger value="mano">5 · Mano de obra</TabsTrigger>
+            <TabsTrigger value="presupuesto">6 · Presupuesto en pesos ($)</TabsTrigger>
           </TabsList>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {activeTab === "rapido" && "Modo albañil: elegí tarea y medidas para sacar materiales redondeados y mezcla en baldes al instante."}
+            {activeTab === "analitico" && "Modo constructora/estudio: planilla por locales, descuento de aberturas y cómputo rubro por rubro."}
+            {activeTab === "parametrico" && "Estimación rápida partiendo de los m² totales de la vivienda u obra."}
+            {activeTab === "pedido" && "Lista consolidada de compras redondeadas para pasar al corralón."}
+            {activeTab === "mano" && "Horas oficiales y ayudantes estimadas según escala UOCRA."}
+            {activeTab === "presupuesto" && "Cotización comercial en pesos: trabajo completo o solo mano de obra, con ítems editables y dictado por voz."}
+          </p>
 
           <TabsContent value="rapido" className="mt-4">
             <CalculoRapidoPanel settings={settings} onApplyPatch={patchCantidades} />
@@ -430,6 +558,7 @@ function Calculadora() {
               resumen={presupuestoResumen}
               onChange={setPresupuestoConfig}
               onDescargarPdf={() => void descargarPdf({ presupuesto: true })}
+              onCompartirWhatsapp={solicitarSharePresupuesto}
             />
           </TabsContent>
         </Tabs>
@@ -451,7 +580,7 @@ function Calculadora() {
                 ["sueltas", "Líneas sueltas (flete, servicios, extras)"],
                 ["manoObra", "Mano de obra (horas y costos)"],
                 ["totales", "Resumen de totales"],
-                ["presupuesto", "Cierre de presupuesto (Cap. 20.1)"],
+                ["presupuesto", "Presupuesto comercial en pesos"],
               ] as const
             ).map(([key, label]) => {
               const disabledPresupuesto = key === "presupuesto" && presupuestoConfig.items.length === 0;
@@ -466,7 +595,7 @@ function Calculadora() {
                   />
                   <span>
                     {label}
-                    {disabledPresupuesto && " (copiá datos en pestaña 5 primero)"}
+                    {disabledPresupuesto && " (armá ítems en la pestaña 6 primero)"}
                   </span>
                 </label>
               );
@@ -487,6 +616,84 @@ function Calculadora() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <Dialog open={shareDialogOpen} onOpenChange={setShareDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-display text-lg">¿Qué querés compartir por WhatsApp?</DialogTitle>
+            <DialogDescription className="text-xs">
+              Elegí si querés mandar solo las cantidades para comprar en el corralón o el presupuesto en pesos para tu cliente.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2.5 py-1">
+            <Button
+              variant="outline"
+              className="h-auto w-full justify-start gap-3 p-3.5 text-left"
+              disabled={pedido.length === 0 && extras.length === 0}
+              onClick={() => {
+                setShareDialogOpen(false);
+                void shareCorralon();
+              }}
+            >
+              <MessageCircle className="h-5 w-5 shrink-0 text-primary" />
+              <div>
+                <div className="text-sm font-bold">Lista de materiales (Corralón)</div>
+                <div className="text-xs font-normal text-muted-foreground">
+                  Solo cantidades redondeadas, sin precios ni mano de obra.
+                </div>
+              </div>
+            </Button>
+            <Button
+              variant="outline"
+              className="h-auto w-full justify-start gap-3 p-3.5 text-left"
+              disabled={presupuestoConfig.items.length === 0}
+              onClick={() => {
+                setShareDialogOpen(false);
+                solicitarSharePresupuesto();
+              }}
+            >
+              <Sparkles className="h-5 w-5 shrink-0 text-primary" />
+              <div>
+                <div className="text-sm font-bold">Presupuesto en pesos (Cliente)</div>
+                <div className="text-xs font-normal text-muted-foreground">
+                  Ítems y total final. Antes revisamos si falta algún precio o nombre.
+                </div>
+              </div>
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+      <PreExportCheckDialog
+        open={preCheckState.open}
+        onOpenChange={(open) => setPreCheckState((s) => ({ ...s, open }))}
+        modo={preCheckState.modo}
+        obra={draft}
+        presupuestoConfig={presupuestoConfig}
+        incluyePresupuestoEnPdf={
+          (preCheckState.overridePdfSecciones?.presupuesto ?? pdfSecciones.presupuesto) &&
+          presupuestoConfig.items.length > 0
+        }
+        empresa={empresa}
+        onActualizarObraNombre={(nombre) => {
+          setDraft((d) => ({ ...d, nombre }));
+          setDirty(true);
+        }}
+        onPatchPresupuestoItem={(id, patch) => {
+          setPresupuestoConfig((cfg) => ({
+            ...cfg,
+            items: cfg.items.map((it) => (it.id === id ? { ...it, ...patch } : it)),
+          }));
+        }}
+        onCompletarPreciosEstimados={completarPreciosPreCheck}
+        onConfirmar={() => {
+          if (preCheckState.modo === "pdf") {
+            void ejecutarDescargaPdf(preCheckState.overridePdfSecciones);
+          } else if (preCheckState.modo === "whatsapp_presupuesto") {
+            sharePresupuestoWhatsapp();
+          } else {
+            void shareCorralon();
+          }
+        }}
+      />
       <PrintReport obra={draft} pedido={pedido} labor={labor} tot={tot} results={results} />
     </>
   );
