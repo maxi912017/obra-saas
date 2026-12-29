@@ -5,7 +5,6 @@ import {
   Cloud,
   CloudAlert,
   CloudCheck,
-  ExternalLink,
   KeyRound,
   Loader2,
   Lock,
@@ -62,6 +61,34 @@ function GoogleIcon() {
   );
 }
 
+function MercadoPagoHandshakeIcon({ className = "h-4 w-5" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 40 26"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden="true"
+    >
+      <ellipse cx="20" cy="13" rx="18.2" ry="11.2" stroke="currentColor" strokeWidth="2.1" />
+      <path
+        d="M4.2 10.6L11.6 13.8L16.4 9.8C18.2 8.3 20.8 8.3 22.6 9.8L27.4 13.8L35.8 10.6"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M11.6 13.8L17.4 18.4C18.3 19.1 19.6 19 20.4 18.2L21.3 17.3M16.5 15.2L19.6 17.6M20.2 13.4L23.7 16.3C24.5 17 25.7 16.9 26.4 16.1L27.4 13.8"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export const portalRenewUrl = `${PORTAL_URL.replace(/\/$/, "")}/mis-apps?app=${encodeURIComponent(APP_SLUG)}&renew=1`;
 
 export function AuthGate({ children }: { children: ReactNode }) {
@@ -82,13 +109,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   if (cloud.loadingAuth) {
     return (
-      <div className="grid min-h-screen place-items-center bg-background p-6">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground font-display text-lg font-bold">
-            OP
-          </div>
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" /> Conectando con la nube…
+      <div className="grid min-h-screen place-items-center bg-[#0b1320] p-6">
+        <div className="flex flex-col items-center gap-4 text-center">
+          <img
+            src="/obrapro-icon.svg?v=3"
+            alt="ObraPro"
+            className="h-24 w-24 rounded-3xl shadow-[0_18px_44px_rgba(37,99,235,0.35)]"
+          />
+          <span className="font-display text-3xl font-extrabold tracking-tight text-white">
+            ObraPro
+          </span>
+          <div className="flex items-center gap-2 text-sm text-slate-300">
+            <Loader2 className="h-4 w-4 animate-spin text-sky-400" /> Conectando con la nube…
           </div>
         </div>
       </div>
@@ -156,10 +188,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
         </div>
         <div className="w-full max-w-md space-y-5 rounded-2xl border bg-card p-6 shadow-card sm:p-8">
           <div className="space-y-2 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground font-display text-lg font-bold">
-              OP
-            </div>
-            <h1 className="font-display text-2xl font-bold">ObraPro · Gestión de Obras</h1>
+            <img
+              src="/obrapro-icon.svg?v=3"
+              alt="ObraPro"
+              className="mx-auto h-16 w-16 rounded-2xl shadow-[0_12px_30px_rgba(37,99,235,0.32)]"
+            />
+            <h1 className="font-display text-2xl font-extrabold tracking-tight">ObraPro</h1>
             <p className="text-xs text-muted-foreground">
               Creá tu cuenta gratis con {pricing.trialDays} días de prueba o ingresá con tu
               suscripción activa. Tus obras y finanzas quedan cifradas y aisladas por cuenta.
@@ -356,11 +390,17 @@ export function AuthGate({ children }: { children: ReactNode }) {
                 Activar prueba gratis ({pricing.trialDays} días)
               </Button>
             )}
-            <Button asChild variant={puedeActivarTrial ? "outline" : "default"} className="h-11 w-full">
-              <a href={portalRenewUrl} target="_blank" rel="noreferrer">
-                <ExternalLink className="h-4 w-4" /> Ver planes y pagar con Mercado Pago
-              </a>
-            </Button>
+            <a
+              href={portalRenewUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#7dd3fc]/45 bg-gradient-to-r from-[#00B1EA] via-[#009EE3] to-[#007EB5] px-4 text-sm font-extrabold text-white shadow-[0_8px_24px_rgba(0,158,227,0.32)] transition hover:-translate-y-0.5 hover:brightness-110"
+            >
+              <span className="inline-flex h-7 items-center justify-center rounded-md bg-[#003857]/40 px-1.5 ring-1 ring-white/25">
+                <MercadoPagoHandshakeIcon className="h-4 w-6 text-white" />
+              </span>
+              <span>Ver planes y pagar con Mercado Pago</span>
+            </a>
             <Button variant="outline" className="h-10 w-full" onClick={() => void refreshProfile()}>
               <RefreshCw className="h-4 w-4" /> Ya pagué · Verificar licencia
             </Button>
@@ -563,11 +603,15 @@ export function TrialBanner() {
         )}
       </div>
       <div className="flex items-center gap-1.5">
-        <Button asChild size="sm" className="h-7 px-3 text-xs">
-          <a href={portalRenewUrl} target="_blank" rel="noreferrer">
-            <ExternalLink className="h-3.5 w-3.5" /> Pagar con Mercado Pago
-          </a>
-        </Button>
+        <a
+          href={portalRenewUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#7dd3fc]/45 bg-gradient-to-r from-[#00B1EA] via-[#009EE3] to-[#007EB5] px-3 text-xs font-extrabold text-white shadow-[0_6px_18px_rgba(0,158,227,0.32)] transition hover:brightness-110"
+        >
+          <MercadoPagoHandshakeIcon className="h-3.5 w-5 text-white" />
+          <span>Pagar con Mercado Pago</span>
+        </a>
       </div>
     </div>
   );

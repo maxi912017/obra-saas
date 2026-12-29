@@ -104,7 +104,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "ObraPro — Gestión de obras y cómputo de materiales" },
       { name: "description", content: "Plataforma multiusuario de gestión de obras, cómputo métrico y presupuestos." },
       { name: "author", content: "ObraPro" },
-      { name: "theme-color", content: "#0b0f0a" },
+      { name: "theme-color", content: "#0b1320" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-title", content: "ObraPro" },
       { property: "og:title", content: "ObraPro" },
@@ -117,10 +117,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/obrapro-icon.svg?v=2", type: "image/svg+xml" },
-      { rel: "icon", href: "/favicon.png?v=2", type: "image/png" },
-      { rel: "apple-touch-icon", href: "/apple-touch-icon.png?v=2" },
-      { rel: "manifest", href: "/manifest.webmanifest?v=2" },
+      { rel: "icon", href: "/obrapro-icon.svg?v=3", type: "image/svg+xml" },
+      { rel: "icon", href: "/favicon.png?v=3", type: "image/png" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png?v=3" },
+      { rel: "manifest", href: "/manifest.webmanifest?v=3" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -178,9 +178,16 @@ function RootComponent() {
               <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur print:hidden">
                 <SidebarTrigger className="shrink-0" />
                 <div className="h-5 w-px shrink-0 bg-border" />
-                <span className="shrink-0 font-display text-base font-bold tracking-wide">
-                  Obra<span className="font-sans text-xs font-bold uppercase tracking-[0.2em] text-muted-foreground">Pro</span>
-                </span>
+                <div className="flex shrink-0 items-center gap-2">
+                  <img
+                    src="/obrapro-icon.svg?v=3"
+                    alt=""
+                    className="h-7 w-7 shrink-0 rounded-lg shadow-sm"
+                  />
+                  <span className="shrink-0 font-display text-base font-extrabold tracking-tight">
+                    ObraPro
+                  </span>
+                </div>
                 <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
                   <AsistenteObraModal
                     listenGlobalEvent

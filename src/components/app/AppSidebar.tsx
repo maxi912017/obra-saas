@@ -80,12 +80,14 @@ export function AppSidebar() {
     <Sidebar collapsible="icon" className="print:hidden">
       <SidebarHeader className="border-b border-sidebar-border px-3 py-3">
         {collapsed ? (
-          <div className="mx-auto grid h-9 w-9 place-items-center rounded-lg border border-sidebar-primary/30 bg-sidebar-accent font-sans text-xs font-extrabold text-sidebar-primary">
-            OP
-          </div>
+          <img
+            src="/obrapro-icon.svg?v=3"
+            alt="ObraPro"
+            className="mx-auto h-9 w-9 rounded-lg object-contain shadow-sm"
+          />
         ) : (
           <img
-            src="/obrapro-logo.svg?v=2"
+            src="/obrapro-logo.svg?v=3"
             alt="ObraPro"
             className="h-auto w-full max-w-[220px] object-contain"
           />

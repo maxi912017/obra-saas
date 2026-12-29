@@ -1,26 +1,35 @@
 import {
   cloneElement,
   isValidElement,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type DragEvent,
   type MouseEvent,
   type ReactElement,
   type ReactNode,
 } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
   BellPlus,
   Camera,
+  ChevronRight,
+  Cloud,
+  Download,
+  ExternalLink,
   FileText,
   FolderOpen,
   HardHat,
+  ImagePlus,
+  Loader2,
   Mic,
   MicOff,
   Sparkles,
   StickyNote,
+  Trash2,
   Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -45,10 +54,16 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { ObraDialog } from "@/components/app/ObraDialog";
 import {
+  abrirArchivoNube,
   canEditCloud,
+  descargarArchivoNube,
+  eliminarArchivoNube,
+  listarArchivosNube,
+  obtenerUrlArchivoNube,
   subirDocumentoObraNube,
   subirFotoNube,
   useCloudStatus,
+  type ArchivoNube,
 } from "@/lib/cloud-sync";
 import { hoyFecha } from "@/lib/finanzas";
 import { crearEventoGoogleCalendar } from "@/lib/google-api";
@@ -66,6 +81,8 @@ import { cn } from "@/lib/utils";
 
 const GENERAL_OPTION = "__general__";
 const APP_LABEL = "ObraPro";
+const CATEGORIAS_DOC = ["Plano", "Comprobante", "Recibo", "Otro"] as const;
+type CategoriaDoc = (typeof CATEGORIAS_DOC)[number];
 
 interface SpeechRecognitionEventLike {
   results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }>;
@@ -100,6 +117,125 @@ function fechaOffsetIso(dias: number): string {
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
+}
+
+export function parseCategoriaArchivo(nombre: string): {
+  categoria: string | null;
+  limpio: string;
+  badgeCls: string;
+} {
+  const m = /^\[([^\]]+)\]\s*(.+)$/.exec(nombre.trim());
+  if (!m) return { categoria: null, limpio: nombre, badgeCls: "" };
+  const cat = m[1]!.trim();
+  const low = cat.toLowerCase();
+  const badgeCls = low.includes("plano")
+    ? "border-violet-500/35 bg-violet-500/15 text-violet-600 dark:text-violet-300"
+    : low.includes("comprobante")
+      ? "border-amber-500/35 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+      : low.includes("recibo")
+        ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+        : "border-sky-500/35 bg-sky-500/15 text-sky-700 dark:text-sky-300";
+  return { categoria: cat, limpio: m[2]!.trim(), badgeCls };
+}
+
+/* Custom crisp line-art icons matching the mobile field mockup */
+function IconoPlanosCad({ className = "h-10 w-10" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M9 5.5H24.5L31.5 12.5V33C31.5 34.4 30.4 35.5 29 35.5H9C7.6 35.5 6.5 34.4 6.5 33V8C6.5 6.6 7.6 5.5 9 5.5Z"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <path d="M24 5.5V13H31.5" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M11 11H19M11 15H22M11 19.5H27M18 19.5V26.5M27 19.5V26.5M11 26.5H18" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <rect x="19" y="23" width="11" height="8" rx="1.5" fill="currentColor" fillOpacity="0.14" stroke="currentColor" strokeWidth="1.4" />
+      <text
+        x="24.5"
+        y="29"
+        textAnchor="middle"
+        fill="currentColor"
+        fontSize="5.4"
+        fontWeight="800"
+        fontFamily="system-ui, sans-serif"
+      >
+        CAD
+      </text>
+    </svg>
+  );
+}
+
+function IconoFotosLinea({ className = "h-10 w-10" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M7 13.5C7 12.1 8.1 11 9.5 11H13.2L15.4 7.8C15.9 7.1 16.7 6.7 17.6 6.7H22.4C23.3 6.7 24.1 7.1 24.6 7.8L26.8 11H30.5C31.9 11 33 12.1 33 13.5V29.5C33 30.9 31.9 32 30.5 32H9.5C8.1 32 7 30.9 7 29.5V13.5Z"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinejoin="round"
+      />
+      <circle cx="20" cy="21" r="5.6" stroke="currentColor" strokeWidth="2.1" />
+      <circle cx="28" cy="15.8" r="1.2" fill="currentColor" />
+    </svg>
+  );
+}
+
+function IconoNotasLinea({ className = "h-10 w-10" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
+      <rect
+        x="8"
+        y="6.5"
+        width="19"
+        height="27"
+        rx="2.5"
+        stroke="currentColor"
+        strokeWidth="2.1"
+      />
+      <path
+        d="M12.5 12.5H22.5M12.5 17H22.5M12.5 21.5H19M12.5 26H16.5"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
+      <path
+        d="M21.5 28.5L31.2 18.8C32.1 17.9 33.5 17.9 34.4 18.8C35.3 19.7 35.3 21.1 34.4 22L24.7 31.7L20.3 32.8L21.5 28.5Z"
+        fill="var(--card)"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function IconoRecordatoriosLinea({ className = "h-10 w-10" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
+      <rect
+        x="7"
+        y="10"
+        width="26"
+        height="23.5"
+        rx="3"
+        stroke="currentColor"
+        strokeWidth="2.1"
+      />
+      <path d="M7 16.5H33" stroke="currentColor" strokeWidth="2" />
+      <path
+        d="M13.5 6.5V12M26.5 6.5V12"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+      <rect x="11.5" y="20.5" width="3.4" height="3.2" rx="0.8" fill="currentColor" />
+      <rect x="18.3" y="20.5" width="3.4" height="3.2" rx="0.8" fill="currentColor" />
+      <rect x="25.1" y="20.5" width="3.4" height="3.2" rx="0.8" fill="currentColor" />
+      <rect x="11.5" y="26.5" width="3.4" height="3.2" rx="0.8" fill="currentColor" />
+      <rect x="18.3" y="26.5" width="3.4" height="3.2" rx="0.8" fill="currentColor" fillOpacity="0.45" />
+    </svg>
+  );
 }
 
 export function ensureObraParaCaptura(
@@ -641,21 +777,524 @@ export function QuickRecordatorioModal({
   );
 }
 
-export function PanelAccionesEnObra() {
+/** Modal rápido para subir, ver y descargar Planos/PDFs o Fotos sin salir de donde estás */
+export function GestorRapidoDocumentosModal({
+  open,
+  onOpenChange,
+  modo,
+  defaultObraId,
+}: {
+  open: boolean;
+  onOpenChange: (next: boolean) => void;
+  modo: "planos" | "fotos";
+  defaultObraId?: string;
+}) {
   const { obras } = useAppState();
   const cloud = useCloudStatus();
   const navigate = useNavigate();
 
   const activas = useMemo(() => obras.filter((o) => o.estado !== "entregado"), [obras]);
+  const [obraId, setObraId] = useState<string>(GENERAL_OPTION);
+  const [categoria, setCategoria] = useState<CategoriaDoc>("Plano");
+  const [pdfs, setPdfs] = useState<ArchivoNube[]>([]);
+  const [fotos, setFotos] = useState<{ archivo: ArchivoNube; url: string }[]>([]);
+  const [cargando, setCargando] = useState(false);
+  const [progresoSubida, setProgresoSubida] = useState<{ actual: number; total: number } | null>(
+    null,
+  );
+  const [arrastrando, setArrastrando] = useState(false);
+  const [busy, setBusy] = useState<{ id: string; accion: "ver" | "descargar" | "borrar" } | null>(
+    null,
+  );
+
+  const pdfInputRef = useRef<HTMLInputElement>(null);
+  const camaraInputRef = useRef<HTMLInputElement>(null);
+  const galeriaInputRef = useRef<HTMLInputElement>(null);
+
+  const nubeLista =
+    cloud.configured &&
+    Boolean(cloud.session) &&
+    cloud.vaultStatus === "unlocked" &&
+    canEditCloud(cloud.profile);
+
+  useEffect(() => {
+    if (!open) return;
+    const sugerida =
+      defaultObraId && obras.some((o) => o.id === defaultObraId)
+        ? defaultObraId
+        : activas[0]?.id ?? GENERAL_OPTION;
+    setObraId(sugerida);
+    setCategoria("Plano");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, defaultObraId, modo]);
+
+  const cargarArchivos = useCallback(async () => {
+    if (!open || !cloud.configured || !cloud.session || cloud.vaultStatus !== "unlocked") return;
+    setCargando(true);
+    try {
+      const targetFilter = obraId !== GENERAL_OPTION && !obraId.startsWith("demo-") ? obraId : undefined;
+      if (modo === "planos") {
+        const docs = await listarArchivosNube("pdfs", targetFilter);
+        setPdfs(docs);
+      } else {
+        const imgs = await listarArchivosNube("fotos", targetFilter);
+        const conUrls = await Promise.all(
+          imgs.map(async (archivo) => ({
+            archivo,
+            url: await obtenerUrlArchivoNube(archivo),
+          })),
+        );
+        setFotos((prev) => {
+          for (const p of prev) URL.revokeObjectURL(p.url);
+          return conUrls;
+        });
+      }
+    } catch {
+      /* silencioso si cambia la sesión */
+    } finally {
+      setCargando(false);
+    }
+  }, [open, modo, obraId, cloud.configured, cloud.session, cloud.vaultStatus]);
+
+  useEffect(() => {
+    void cargarArchivos();
+    return () => {
+      setFotos((prev) => {
+        for (const p of prev) URL.revokeObjectURL(p.url);
+        return [];
+      });
+    };
+  }, [cargarArchivos]);
+
+  const subirArchivos = async (files: FileList | File[] | null, forzarFoto = false) => {
+    const lista = files ? Array.from(files) : [];
+    if (lista.length === 0) return;
+    if (!nubeLista) {
+      toast.info("Iniciá sesión y desbloqueá tu nube privada para subir archivos.");
+      return;
+    }
+    const targetObra = ensureObraParaCaptura(obraId, obras, true);
+    setProgresoSubida({ actual: 0, total: lista.length });
+    let ok = 0;
+    try {
+      for (let i = 0; i < lista.length; i++) {
+        const file = lista[i]!;
+        setProgresoSubida({ actual: i + 1, total: lista.length });
+        const esImagen = forzarFoto || file.type.startsWith("image/");
+        if (modo === "fotos" || (forzarFoto && esImagen)) {
+          const nombre = /^\[.+\]\s+/.test(file.name) ? file.name : `[Foto de avance] ${file.name}`;
+          await subirFotoNube({ blob: file, nombreArchivo: nombre, obraId: targetObra.id });
+        } else {
+          const nombre =
+            categoria !== "Otro" && !/^\[.+\]\s+/.test(file.name)
+              ? `[${categoria}] ${file.name}`
+              : file.name;
+          await subirDocumentoObraNube({ blob: file, nombreArchivo: nombre, obraId: targetObra.id });
+        }
+        ok += 1;
+      }
+      toast.success(
+        ok === 1
+          ? `Archivo guardado en "${targetObra.nombre}".`
+          : `${ok} archivos guardados en "${targetObra.nombre}".`,
+      );
+      if (obraId === GENERAL_OPTION) setObraId(targetObra.id);
+      await cargarArchivos();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo subir el archivo.");
+    } finally {
+      setProgresoSubida(null);
+    }
+  };
+
+  const onDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setArrastrando(false);
+    void subirArchivos(e.dataTransfer.files, modo === "fotos");
+  };
+
+  const ejecutarAccion = async (doc: ArchivoNube, accion: "ver" | "descargar" | "borrar") => {
+    setBusy({ id: doc.id, accion });
+    try {
+      if (accion === "ver") {
+        await abrirArchivoNube(doc);
+      } else if (accion === "descargar") {
+        await descargarArchivoNube(doc);
+        toast.success(`Descarga lista: ${doc.nombre}`);
+      } else {
+        await eliminarArchivoNube(doc);
+        toast.success("Archivo eliminado.");
+        await cargarArchivos();
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo completar la acción.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex max-h-[90dvh] flex-col gap-4 overflow-hidden sm:max-w-xl">
+        <DialogHeader className="shrink-0">
+          <DialogTitle className="flex items-center gap-2 text-lg">
+            {modo === "planos" ? (
+              <IconoPlanosCad className="h-6 w-6 text-primary" />
+            ) : (
+              <Camera className="h-5 w-5 text-primary" />
+            )}
+            {modo === "planos" ? "Planos, PDFs y documentos" : "Fotos de obra"}
+          </DialogTitle>
+          <DialogDescription className="text-xs">
+            {modo === "planos"
+              ? "Subí planos o comprobantes arrastrando o eligiendo archivos, y descargalos al instante."
+              : "Sacá fotos desde la obra o elegí de tu galería. Se guardan cifradas en tu nube."}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-0.5">
+          {/* Selector de obra */}
+          <div className="grid gap-1.5">
+            <Label className="text-xs">Obra</Label>
+            <Select value={obraId} onValueChange={setObraId}>
+              <SelectTrigger className="h-10">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {activas.map((o) => (
+                  <SelectItem key={o.id} value={o.id}>
+                    {o.nombre}
+                  </SelectItem>
+                ))}
+                <SelectItem value={GENERAL_OPTION}>Obra general (todas / sin obra)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Zona de carga rápida */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setArrastrando(true);
+            }}
+            onDragLeave={() => setArrastrando(false)}
+            onDrop={onDrop}
+            className={cn(
+              "space-y-3 rounded-xl border-2 border-dashed p-4 text-center transition-colors",
+              arrastrando
+                ? "border-primary bg-primary/10"
+                : "border-border bg-muted/25 hover:border-primary/40",
+            )}
+          >
+            {modo === "planos" && (
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                {CATEGORIAS_DOC.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategoria(cat)}
+                    className={cn(
+                      "rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
+                      categoria === cat
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "bg-background text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {progresoSubida ? (
+              <div className="space-y-2 py-2">
+                <div className="flex items-center justify-center gap-2 text-xs font-semibold text-primary">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Cifrando y subiendo {progresoSubida.actual} de {progresoSubida.total}…
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-primary transition-all"
+                    style={{
+                      width: `${Math.round((progresoSubida.actual / Math.max(1, progresoSubida.total)) * 100)}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            ) : modo === "planos" ? (
+              <div className="space-y-2">
+                <p className="text-xs text-muted-foreground">
+                  Arrastrá tus PDFs o imágenes acá, o tocá el botón:
+                </p>
+                <Button
+                  type="button"
+                  disabled={!nubeLista}
+                  onClick={() => pdfInputRef.current?.click()}
+                  className="h-11 w-full gap-2 text-sm font-bold sm:w-auto sm:px-6"
+                >
+                  <Upload className="h-4 w-4" /> Subir PDF o Plano
+                </Button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <Button
+                  type="button"
+                  disabled={!nubeLista}
+                  onClick={() => camaraInputRef.current?.click()}
+                  className="h-11 gap-2 text-xs font-bold"
+                >
+                  <Camera className="h-4 w-4" /> Sacar foto ahora
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!nubeLista}
+                  onClick={() => galeriaInputRef.current?.click()}
+                  className="h-11 gap-2 text-xs font-bold"
+                >
+                  <ImagePlus className="h-4 w-4 text-primary" /> Elegir de galería
+                </Button>
+              </div>
+            )}
+
+            {!nubeLista && (
+              <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                Conectá y desbloqueá tu nube privada para subir archivos.
+              </p>
+            )}
+          </div>
+
+          {/* Lista / grilla de archivos guardados con Ver y Descargar claros */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                {modo === "planos"
+                  ? `Documentos guardados (${pdfs.length})`
+                  : `Fotos guardadas (${fotos.length})`}
+              </p>
+              {cargando && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
+            </div>
+
+            {modo === "planos" ? (
+              pdfs.length === 0 ? (
+                <p className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
+                  {cargando
+                    ? "Descifrando documentos…"
+                    : "Todavía no hay PDFs ni planos guardados para esta selección."}
+                </p>
+              ) : (
+                <ul className="divide-y rounded-xl border bg-card">
+                  {pdfs.map((doc) => {
+                    const parsed = parseCategoriaArchivo(doc.nombre);
+                    const isBusyVer = busy?.id === doc.id && busy.accion === "ver";
+                    const isBusyDesc = busy?.id === doc.id && busy.accion === "descargar";
+                    return (
+                      <li key={doc.id} className="flex flex-wrap items-center gap-2.5 p-3 text-xs">
+                        <FileText className="h-5 w-5 shrink-0 text-primary" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {parsed.categoria && (
+                              <span
+                                className={cn(
+                                  "rounded border px-1.5 py-0.5 text-[10px] font-bold",
+                                  parsed.badgeCls,
+                                )}
+                              >
+                                {parsed.categoria}
+                              </span>
+                            )}
+                            <span className="truncate font-semibold text-foreground">
+                              {parsed.limpio}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            {new Date(doc.createdAt).toLocaleDateString("es-AR")} ·{" "}
+                            {Math.max(1, Math.round(doc.sizeBytes / 1024))} KB
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1 px-2.5 text-xs"
+                            disabled={Boolean(busy)}
+                            onClick={() => void ejecutarAccion(doc, "ver")}
+                          >
+                            {isBusyVer ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            )}
+                            <span>{isBusyVer ? "Abriendo…" : "Ver"}</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-8 gap-1 px-2.5 text-xs font-semibold"
+                            disabled={Boolean(busy)}
+                            onClick={() => void ejecutarAccion(doc, "descargar")}
+                          >
+                            {isBusyDesc ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Download className="h-3.5 w-3.5" />
+                            )}
+                            <span>{isBusyDesc ? "Bajando…" : "Descargar"}</span>
+                          </Button>
+                          {nubeLista && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                              disabled={Boolean(busy)}
+                              title="Eliminar"
+                              onClick={() => void ejecutarAccion(doc, "borrar")}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )
+            ) : fotos.length === 0 ? (
+              <p className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
+                {cargando
+                  ? "Descifrando fotos…"
+                  : "Todavía no hay fotos guardadas para esta selección."}
+              </p>
+            ) : (
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                {fotos.map(({ archivo, url }) => {
+                  const isBusyDesc = busy?.id === archivo.id && busy.accion === "descargar";
+                  return (
+                    <div
+                      key={archivo.id}
+                      className="overflow-hidden rounded-xl border bg-card"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => void ejecutarAccion(archivo, "ver")}
+                        className="block aspect-square w-full overflow-hidden bg-muted"
+                        title="Abrir foto"
+                      >
+                        <img
+                          src={url}
+                          alt={archivo.nombre}
+                          className="h-full w-full object-cover"
+                        />
+                      </button>
+                      <div className="flex items-center justify-between gap-1 p-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 flex-1 gap-1 px-2 text-[11px]"
+                          disabled={Boolean(busy)}
+                          onClick={() => void ejecutarAccion(archivo, "descargar")}
+                        >
+                          {isBusyDesc ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Download className="h-3 w-3" />
+                          )}
+                          <span>{isBusyDesc ? "Bajando…" : "Descargar"}</span>
+                        </Button>
+                        {nubeLista && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
+                            disabled={Boolean(busy)}
+                            onClick={() => void ejecutarAccion(archivo, "borrar")}
+                            title="Eliminar foto"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <input
+          ref={pdfInputRef}
+          type="file"
+          accept="application/pdf,.pdf,image/*"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            void subirArchivos(e.target.files, false);
+            e.target.value = "";
+          }}
+        />
+        <input
+          ref={camaraInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => {
+            void subirArchivos(e.target.files, true);
+            e.target.value = "";
+          }}
+        />
+        <input
+          ref={galeriaInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            void subirArchivos(e.target.files, true);
+            e.target.value = "";
+          }}
+        />
+
+        <DialogFooter className="shrink-0 border-t pt-3 sm:justify-between">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="gap-1.5 text-xs text-primary"
+            onClick={() => {
+              onOpenChange(false);
+              void navigate({ to: "/documentos" });
+            }}
+          >
+            <FolderOpen className="h-4 w-4" />
+            Abrir todos los archivos
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+            Cerrar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Grilla 2×2 estilo app móvil: Planos · Fotos · Notas · Recordatorios */
+export function PanelAccionesEnObra() {
+  const { obras } = useAppState();
+
+  const activas = useMemo(() => obras.filter((o) => o.estado !== "entregado"), [obras]);
   const [selectedObraId, setSelectedObraId] = useState<string>(GENERAL_OPTION);
   const [notaOpen, setNotaOpen] = useState(false);
   const [recOpen, setRecOpen] = useState(false);
-  const [planosOpen, setPlanosOpen] = useState(false);
-  const [subiendoFoto, setSubiendoFoto] = useState(false);
-  const [subiendoPlano, setSubiendoPlano] = useState(false);
-
-  const fotoInputRef = useRef<HTMLInputElement>(null);
-  const planoInputRef = useRef<HTMLInputElement>(null);
+  const [docModal, setDocModal] = useState<{ open: boolean; modo: "planos" | "fotos" }>({
+    open: false,
+    modo: "planos",
+  });
 
   useEffect(() => {
     if (selectedObraId === GENERAL_OPTION && activas.length > 0) {
@@ -668,52 +1307,8 @@ export function PanelAccionesEnObra() {
     }
   }, [activas, selectedObraId]);
 
-  const nubeLista =
-    cloud.configured &&
-    Boolean(cloud.session) &&
-    cloud.vaultStatus === "unlocked" &&
-    canEditCloud(cloud.profile);
-
-  const onClickFotos = () => {
-    if (!nubeLista) {
-      toast.info("Abrimos Archivos para revisar tus fotos guardadas.");
-      void navigate({ to: "/documentos" });
-      return;
-    }
-    fotoInputRef.current?.click();
-  };
-
-  const onFotoChange = async (files: FileList | null) => {
-    const file = files?.[0];
-    if (!file) return;
-    setSubiendoFoto(true);
-    try {
-      const obra = ensureObraParaCaptura(selectedObraId, obras, true);
-      await subirFotoNube({ blob: file, nombreArchivo: file.name, obraId: obra.id });
-      toast.success(`Foto guardada en "${obra.nombre}".`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "No se pudo subir la foto.");
-    } finally {
-      setSubiendoFoto(false);
-    }
-  };
-
-  const onPlanoChange = async (files: FileList | null) => {
-    const file = files?.[0];
-    if (!file) return;
-    setSubiendoPlano(true);
-    try {
-      const obra = ensureObraParaCaptura(selectedObraId, obras, true);
-      const nombre = /^\[.+\]\s+/.test(file.name) ? file.name : `[Plano] ${file.name}`;
-      await subirDocumentoObraNube({ blob: file, nombreArchivo: nombre, obraId: obra.id });
-      toast.success(`Plano guardado en "${obra.nombre}".`);
-      setPlanosOpen(false);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "No se pudo subir el plano.");
-    } finally {
-      setSubiendoPlano(false);
-    }
-  };
+  const tileCls =
+    "group flex min-h-[112px] flex-col items-center justify-center gap-2.5 rounded-xl border border-border/80 bg-muted/30 px-3 py-4 text-center transition-all hover:border-primary/50 hover:bg-primary/[0.06] active:scale-[0.98] dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-primary/55 dark:hover:bg-white/[0.06]";
 
   return (
     <section
@@ -721,96 +1316,83 @@ export function PanelAccionesEnObra() {
       className="rounded-2xl border bg-card p-3.5 shadow-card sm:p-4"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="text-sm font-bold sm:text-base">Acciones rápidas en obra</h2>
-          <p className="text-[11px] text-muted-foreground">
-            Anotá, agendá o subí fotos en 1 toque
-          </p>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary">
+            <Cloud className="h-4 w-4" />
+          </span>
+          <h2 className="truncate text-sm font-bold sm:text-base">
+            Nube de documentos y obra
+          </h2>
         </div>
-        <select
-          aria-label="Obra seleccionada para acciones rápidas"
-          value={selectedObraId}
-          onChange={(e) => setSelectedObraId(e.target.value)}
-          className="h-8 max-w-[190px] truncate rounded-full border bg-background px-3 text-xs font-medium text-foreground"
-        >
-          {activas.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.nombre}
-            </option>
-          ))}
-          <option value={GENERAL_OPTION}>Obra general</option>
-        </select>
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="Obra seleccionada para acciones rápidas"
+            value={selectedObraId}
+            onChange={(e) => setSelectedObraId(e.target.value)}
+            className="h-8 max-w-[160px] truncate rounded-full border bg-background px-2.5 text-xs font-medium text-foreground"
+          >
+            {activas.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.nombre}
+              </option>
+            ))}
+            <option value={GENERAL_OPTION}>Obra general</option>
+          </select>
+          <Link
+            to="/documentos"
+            className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-primary hover:underline"
+          >
+            <span>Ver todo</span>
+            <ChevronRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         <button
           type="button"
-          onClick={() => setNotaOpen(true)}
-          className="flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-center transition-all active:scale-[0.98] hover:border-emerald-500/50 hover:bg-emerald-500/15"
+          onClick={() => setDocModal({ open: true, modo: "planos" })}
+          className={tileCls}
         >
-          <span className="grid h-9 w-9 place-items-center rounded-lg bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
-            <StickyNote className="h-5 w-5" />
+          <IconoPlanosCad className="h-10 w-10 text-foreground transition-transform group-hover:scale-105 group-hover:text-primary" />
+          <span className="text-xs font-semibold leading-none text-foreground sm:text-sm">
+            Planos
           </span>
-          <span className="text-xs font-bold leading-none text-foreground">Notas</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setDocModal({ open: true, modo: "fotos" })}
+          className={tileCls}
+        >
+          <IconoFotosLinea className="h-10 w-10 text-foreground transition-transform group-hover:scale-105 group-hover:text-primary" />
+          <span className="text-xs font-semibold leading-none text-foreground sm:text-sm">
+            Fotos
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setNotaOpen(true)}
+          className={tileCls}
+        >
+          <IconoNotasLinea className="h-10 w-10 text-foreground transition-transform group-hover:scale-105 group-hover:text-primary" />
+          <span className="text-xs font-semibold leading-none text-foreground sm:text-sm">
+            Notas
+          </span>
         </button>
 
         <button
           type="button"
           onClick={() => setRecOpen(true)}
-          className="flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-center transition-all active:scale-[0.98] hover:border-amber-500/50 hover:bg-amber-500/15"
+          className={tileCls}
         >
-          <span className="grid h-9 w-9 place-items-center rounded-lg bg-amber-500/20 text-amber-600 dark:text-amber-400">
-            <BellPlus className="h-5 w-5" />
+          <IconoRecordatoriosLinea className="h-10 w-10 text-foreground transition-transform group-hover:scale-105 group-hover:text-primary" />
+          <span className="text-xs font-semibold leading-none text-foreground sm:text-sm">
+            Recordatorios
           </span>
-          <span className="text-xs font-bold leading-none text-foreground">Recordatorios</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={subiendoFoto}
-          onClick={onClickFotos}
-          className="flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-xl border border-sky-500/25 bg-sky-500/10 p-3 text-center transition-all active:scale-[0.98] hover:border-sky-500/50 hover:bg-sky-500/15 disabled:opacity-60"
-        >
-          <span className="grid h-9 w-9 place-items-center rounded-lg bg-sky-500/20 text-sky-600 dark:text-sky-400">
-            <Camera className="h-5 w-5" />
-          </span>
-          <span className="text-xs font-bold leading-none text-foreground">
-            {subiendoFoto ? "Subiendo…" : "Fotos"}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setPlanosOpen(true)}
-          className="flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-xl border border-violet-500/25 bg-violet-500/10 p-3 text-center transition-all active:scale-[0.98] hover:border-violet-500/50 hover:bg-violet-500/15"
-        >
-          <span className="grid h-9 w-9 place-items-center rounded-lg bg-violet-500/20 text-violet-600 dark:text-violet-400">
-            <FileText className="h-5 w-5" />
-          </span>
-          <span className="text-xs font-bold leading-none text-foreground">Planos y PDFs</span>
         </button>
       </div>
-
-      <input
-        ref={fotoInputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={(e) => {
-          void onFotoChange(e.target.files);
-          e.target.value = "";
-        }}
-      />
-      <input
-        ref={planoInputRef}
-        type="file"
-        accept="application/pdf,image/*"
-        className="hidden"
-        onChange={(e) => {
-          void onPlanoChange(e.target.files);
-          e.target.value = "";
-        }}
-      />
 
       <QuickNotaModal
         open={notaOpen}
@@ -822,87 +1404,25 @@ export function PanelAccionesEnObra() {
         onOpenChange={setRecOpen}
         defaultObraId={selectedObraId === GENERAL_OPTION ? undefined : selectedObraId}
       />
-
-      <Dialog open={planosOpen} onOpenChange={setPlanosOpen}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-lg">
-              <FileText className="h-5 w-5 text-violet-500" />
-              Planos y PDFs
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              Elegí si querés subir un archivo nuevo o abrir los que ya tenés guardados.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2.5 pt-1">
-            <Button
-              type="button"
-              className="h-12 w-full justify-start gap-3 text-sm font-semibold"
-              disabled={subiendoPlano}
-              onClick={() => {
-                if (!nubeLista) {
-                  setPlanosOpen(false);
-                  toast.info("Abrimos Archivos en la nube para gestionar tus planos.");
-                  void navigate({ to: "/documentos" });
-                  return;
-                }
-                planoInputRef.current?.click();
-              }}
-            >
-              <Upload className="h-5 w-5" />
-              {subiendoPlano ? "Subiendo archivo…" : "Subir plano o PDF ahora"}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-12 w-full justify-start gap-3 text-sm font-semibold"
-              onClick={() => {
-                setPlanosOpen(false);
-                void navigate({ to: "/documentos" });
-              }}
-            >
-              <FolderOpen className="h-5 w-5 text-violet-500" />
-              Ver planos guardados
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <GestorRapidoDocumentosModal
+        open={docModal.open}
+        onOpenChange={(next) => setDocModal((prev) => ({ ...prev, open: next }))}
+        modo={docModal.modo}
+        defaultObraId={selectedObraId === GENERAL_OPTION ? undefined : selectedObraId}
+      />
     </section>
   );
 }
 
 export function QuickAddMenuModal({ trigger }: { trigger: ReactNode }) {
-  const { obras } = useAppState();
-  const cloud = useCloudStatus();
-  const navigate = useNavigate();
-
   const [menuOpen, setMenuOpen] = useState(false);
   const [notaOpen, setNotaOpen] = useState(false);
   const [recOpen, setRecOpen] = useState(false);
   const [obraOpen, setObraOpen] = useState(false);
-  const [subiendoFoto, setSubiendoFoto] = useState(false);
-  const fotoInputRef = useRef<HTMLInputElement>(null);
-
-  const nubeLista =
-    cloud.configured &&
-    Boolean(cloud.session) &&
-    cloud.vaultStatus === "unlocked" &&
-    canEditCloud(cloud.profile);
-
-  const onFotoChange = async (files: FileList | null) => {
-    const file = files?.[0];
-    if (!file) return;
-    setSubiendoFoto(true);
-    try {
-      const obra = ensureObraParaCaptura("__auto__", obras, true);
-      await subirFotoNube({ blob: file, nombreArchivo: file.name, obraId: obra.id });
-      toast.success(`Foto guardada en "${obra.nombre}".`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "No se pudo subir la foto.");
-    } finally {
-      setSubiendoFoto(false);
-    }
-  };
+  const [docModal, setDocModal] = useState<{ open: boolean; modo: "planos" | "fotos" }>({
+    open: false,
+    modo: "planos",
+  });
 
   return (
     <>
@@ -962,27 +1482,42 @@ export function QuickAddMenuModal({ trigger }: { trigger: ReactNode }) {
 
             <button
               type="button"
-              disabled={subiendoFoto}
               onClick={() => {
                 setMenuOpen(false);
-                if (!nubeLista) {
-                  toast.info("Abrimos Archivos en la nube para gestionar fotos.");
-                  void navigate({ to: "/documentos" });
-                  return;
-                }
-                fotoInputRef.current?.click();
+                setDocModal({ open: true, modo: "fotos" });
               }}
-              className="flex items-center gap-3 rounded-xl border border-sky-500/25 bg-sky-500/10 p-3 text-left transition-colors hover:bg-sky-500/15 disabled:opacity-60"
+              className="flex items-center gap-3 rounded-xl border border-sky-500/25 bg-sky-500/10 p-3 text-left transition-colors hover:bg-sky-500/15"
             >
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-sky-500/20 text-sky-600 dark:text-sky-400">
                 <Camera className="h-5 w-5" />
               </span>
               <span className="min-w-0">
                 <span className="block text-sm font-bold text-foreground">
-                  {subiendoFoto ? "Subiendo foto…" : "Foto de avance"}
+                  Fotos de avance (subir o bajar)
                 </span>
                 <span className="block text-xs text-muted-foreground">
-                  Guardada y cifrada en tu obra
+                  Sacar foto ahora o ver galería cifrada
+                </span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setDocModal({ open: true, modo: "planos" });
+              }}
+              className="flex items-center gap-3 rounded-xl border border-violet-500/25 bg-violet-500/10 p-3 text-left transition-colors hover:bg-violet-500/15"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-violet-500/20 text-violet-600 dark:text-violet-400">
+                <FileText className="h-5 w-5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold text-foreground">
+                  Planos y PDFs (subir o descargar)
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  Planos, comprobantes y recibos en 1 clic
                 </span>
               </span>
             </button>
@@ -1032,19 +1567,13 @@ export function QuickAddMenuModal({ trigger }: { trigger: ReactNode }) {
         </DialogContent>
       </Dialog>
 
-      <input
-        ref={fotoInputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={(e) => {
-          void onFotoChange(e.target.files);
-          e.target.value = "";
-        }}
-      />
-
       <QuickNotaModal open={notaOpen} onOpenChange={setNotaOpen} />
       <QuickRecordatorioModal open={recOpen} onOpenChange={setRecOpen} />
+      <GestorRapidoDocumentosModal
+        open={docModal.open}
+        onOpenChange={(next) => setDocModal((prev) => ({ ...prev, open: next }))}
+        modo={docModal.modo}
+      />
       <ObraDialog
         open={obraOpen}
         onOpenChange={setObraOpen}

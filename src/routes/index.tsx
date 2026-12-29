@@ -169,8 +169,6 @@ function Dashboard() {
         </div>
       </section>
 
-      <PanelAccionesEnObra />
-
       <section data-tour="kpis-resumen" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCompacto
           icon={Building2}
@@ -198,6 +196,19 @@ function Dashboard() {
           hint={`Cobrado ${fmtMoney(stats.cartera.cobrado)}`}
         />
       </section>
+
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base font-bold sm:text-lg">Obras activas</h2>
+          <Link
+            to="/obras"
+            className="text-xs font-semibold text-primary hover:underline"
+          >
+            Ver todas &gt;
+          </Link>
+        </div>
+        <PanelAccionesEnObra />
+      </div>
 
       <section className="rounded-xl border bg-card p-4 shadow-card">
         <div className="flex flex-wrap items-center justify-between gap-2">

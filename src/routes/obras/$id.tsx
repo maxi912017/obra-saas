@@ -23,6 +23,7 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Loader2,
   MessageCircle,
   Pencil,
   Plus,
@@ -100,8 +101,28 @@ function FichaObra() {
   const [fotos, setFotos] = useState<{ archivo: ArchivoNube; url: string }[]>([]);
   const [cargandoPdfs, setCargandoPdfs] = useState(false);
   const [subiendoFoto, setSubiendoFoto] = useState(false);
+  const [subiendoPdf, setSubiendoPdf] = useState(false);
+  const [busyArchivo, setBusyArchivo] = useState<{
+    id: string;
+    accion: "abrir" | "descargar";
+  } | null>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
   const fotoInputRef = useRef<HTMLInputElement>(null);
+
+  const accionarArchivo = async (doc: ArchivoNube, accion: "abrir" | "descargar") => {
+    setBusyArchivo({ id: doc.id, accion });
+    try {
+      if (accion === "abrir") await abrirArchivoNube(doc);
+      else {
+        await descargarArchivoNube(doc);
+        toast.success(`Descarga lista: ${doc.nombre}`);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo abrir el archivo.");
+    } finally {
+      setBusyArchivo(null);
+    }
+  };
   useEffect(() => setMontado(true), []);
 
   const recargarArchivos = async () => {
@@ -580,15 +601,22 @@ function FichaObra() {
                     ref={fotoInputRef}
                     type="file"
                     accept="image/*"
+                    multiple
                     className="hidden"
                     onChange={async (e) => {
-                      const f = e.target.files?.[0];
+                      const files = e.target.files ? Array.from(e.target.files) : [];
                       e.target.value = "";
-                      if (!f) return;
+                      if (files.length === 0) return;
                       setSubiendoFoto(true);
                       try {
-                        await subirFotoNube({ blob: f, nombreArchivo: f.name, obraId: obra.id });
-                        toast.success("Foto cifrada y guardada en la nube.");
+                        for (const f of files) {
+                          await subirFotoNube({ blob: f, nombreArchivo: f.name, obraId: obra.id });
+                        }
+                        toast.success(
+                          files.length === 1
+                            ? "Foto cifrada y guardada en la nube."
+                            : `${files.length} fotos cifradas y guardadas en la nube.`,
+                        );
                         await recargarArchivos();
                       } catch (err) {
                         toast.error(err instanceof Error ? err.message : "Error al subir la foto.");
@@ -626,23 +654,29 @@ function FichaObra() {
                         className="h-full w-full object-cover transition-transform group-hover:scale-105"
                       />
                     </button>
-                    <div className="flex items-center justify-between gap-1 px-2.5 py-2 text-xs">
-                      <span className="truncate font-medium">{archivo.nombre}</span>
-                      <div className="flex shrink-0 items-center">
+                    <div className="space-y-1.5 p-2 text-xs">
+                      <span className="block truncate font-medium">{archivo.nombre}</span>
+                      <div className="flex items-center gap-1">
                         <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 flex-1 gap-1 px-2 text-[11px]"
+                          disabled={Boolean(busyArchivo)}
                           title="Descargar"
-                          onClick={() => void descargarArchivoNube(archivo)}
+                          onClick={() => void accionarArchivo(archivo, "descargar")}
                         >
-                          <Download className="h-3.5 w-3.5" />
+                          {busyArchivo?.id === archivo.id && busyArchivo.accion === "descargar" ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Download className="h-3 w-3" />
+                          )}
+                          <span>Descargar</span>
                         </Button>
                         {canEditCloud(cloud.profile) && (
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                            className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
                             title="Borrar"
                             onClick={async () => {
                               try {
@@ -678,24 +712,39 @@ function FichaObra() {
               </div>
               {cloud.configured && cloud.session && canEditCloud(cloud.profile) && (
                 <>
-                  <Button size="sm" onClick={() => pdfInputRef.current?.click()}>
-                    <CloudUpload className="h-4 w-4" /> Subir PDF
+                  <Button size="sm" disabled={subiendoPdf} onClick={() => pdfInputRef.current?.click()}>
+                    {subiendoPdf ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <CloudUpload className="h-4 w-4" />
+                    )}{" "}
+                    {subiendoPdf ? "Subiendo…" : "Subir PDF"}
                   </Button>
                   <input
                     ref={pdfInputRef}
                     type="file"
                     accept="application/pdf,.pdf"
+                    multiple
                     className="hidden"
                     onChange={async (e) => {
-                      const f = e.target.files?.[0];
+                      const files = e.target.files ? Array.from(e.target.files) : [];
                       e.target.value = "";
-                      if (!f) return;
+                      if (files.length === 0) return;
+                      setSubiendoPdf(true);
                       try {
-                        await subirPdfNube({ blob: f, nombreArchivo: f.name, obraId: obra.id });
-                        toast.success("PDF cifrado guardado en Storage.");
+                        for (const f of files) {
+                          await subirPdfNube({ blob: f, nombreArchivo: f.name, obraId: obra.id });
+                        }
+                        toast.success(
+                          files.length === 1
+                            ? "PDF cifrado guardado en Storage."
+                            : `${files.length} PDFs cifrados guardados.`,
+                        );
                         await recargarArchivos();
                       } catch (err) {
                         toast.error(err instanceof Error ? err.message : "Error al subir el PDF.");
+                      } finally {
+                        setSubiendoPdf(false);
                       }
                     }}
                   />
@@ -713,58 +762,75 @@ function FichaObra() {
                   presupuesto desde la calculadora.
                 </li>
               )}
-              {pdfs.map((doc) => (
-                <li key={doc.id} className="flex items-center gap-3 p-3 text-sm">
-                  <FileText className="h-4 w-4 shrink-0 text-primary" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold">{doc.nombre}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {new Date(doc.createdAt).toLocaleString("es-AR", {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      })}{" "}
-                      · {Math.max(1, Math.round(doc.sizeBytes / 1024))} KB
-                    </p>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 shrink-0"
-                    title="Abrir PDF"
-                    onClick={() => void abrirArchivoNube(doc)}
-                  >
-                    <ExternalLink className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 shrink-0"
-                    title="Descargar"
-                    onClick={() => void descargarArchivoNube(doc)}
-                  >
-                    <Download className="h-4 w-4" />
-                  </Button>
-                  {canEditCloud(cloud.profile) && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
-                      title="Borrar"
-                      onClick={async () => {
-                        try {
-                          await eliminarArchivoNube(doc);
-                          toast.success("PDF eliminado.");
-                          await recargarArchivos();
-                        } catch (err) {
-                          toast.error(err instanceof Error ? err.message : "No se pudo borrar.");
-                        }
-                      }}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  )}
-                </li>
-              ))}
+              {pdfs.map((doc) => {
+                const busyVer = busyArchivo?.id === doc.id && busyArchivo.accion === "abrir";
+                const busyDesc = busyArchivo?.id === doc.id && busyArchivo.accion === "descargar";
+                return (
+                  <li key={doc.id} className="flex flex-wrap items-center gap-2.5 p-3 text-sm">
+                    <FileText className="h-4 w-4 shrink-0 text-primary" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold">{doc.nombre}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {new Date(doc.createdAt).toLocaleString("es-AR", {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}{" "}
+                        · {Math.max(1, Math.round(doc.sizeBytes / 1024))} KB
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1 px-2.5 text-xs"
+                        disabled={Boolean(busyArchivo)}
+                        title="Abrir PDF"
+                        onClick={() => void accionarArchivo(doc, "abrir")}
+                      >
+                        {busyVer ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        )}
+                        <span className="hidden sm:inline">{busyVer ? "Abriendo…" : "Ver"}</span>
+                      </Button>
+                      <Button
+                        size="sm"
+                        className="h-8 gap-1 px-2.5 text-xs font-semibold"
+                        disabled={Boolean(busyArchivo)}
+                        title="Descargar"
+                        onClick={() => void accionarArchivo(doc, "descargar")}
+                      >
+                        {busyDesc ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                        <span>{busyDesc ? "Bajando…" : "Descargar"}</span>
+                      </Button>
+                      {canEditCloud(cloud.profile) && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
+                          title="Borrar"
+                          onClick={async () => {
+                            try {
+                              await eliminarArchivoNube(doc);
+                              toast.success("PDF eliminado.");
+                              await recargarArchivos();
+                            } catch (err) {
+                              toast.error(err instanceof Error ? err.message : "No se pudo borrar.");
+                            }
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         </TabsContent>

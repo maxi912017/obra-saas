@@ -8,6 +8,8 @@ import {
   ExternalLink,
   FileText,
   FolderOpen,
+  ImagePlus,
+  Loader2,
   MessageSquarePlus,
   RefreshCw,
   Search,
@@ -32,6 +34,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  ensureObraParaCaptura,
+  parseCategoriaArchivo,
+} from "@/components/app/AccionesCampoObra";
 import { AyudaSeccion } from "@/components/app/AyudaSeccion";
 import { Metric, ModuloHeader, Panel, Vacio } from "@/components/app/Modulo";
 import { addNota, deleteNota, useAppState } from "@/lib/obras-store";
@@ -109,6 +115,38 @@ function DocumentosPage() {
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [modalObraId, setModalObraId] = useState<string>("__general__");
   const [modalCategoria, setModalCategoria] = useState<CategoriaArchivo>("Plano");
+  const [arrastrando, setArrastrando] = useState(false);
+  const [busyArchivo, setBusyArchivo] = useState<{
+    id: string;
+    accion: "abrir" | "descargar" | "borrar";
+  } | null>(null);
+  const [previewFoto, setPreviewFoto] = useState<{ archivo: ArchivoNube; url: string } | null>(
+    null,
+  );
+
+  const manejarArchivo = async (
+    doc: ArchivoNube,
+    accion: "abrir" | "descargar" | "borrar",
+  ) => {
+    setBusyArchivo({ id: doc.id, accion });
+    try {
+      if (accion === "abrir") {
+        await abrirArchivoNube(doc);
+      } else if (accion === "descargar") {
+        await descargarArchivoNube(doc);
+        toast.success(`Descarga lista: ${doc.nombre}`);
+      } else {
+        await eliminarArchivoNube(doc);
+        toast.success("Archivo eliminado.");
+        if (previewFoto?.archivo.id === doc.id) setPreviewFoto(null);
+        await recargar();
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo completar la acción.");
+    } finally {
+      setBusyArchivo(null);
+    }
+  };
 
   const puedeEditar = Boolean(cloud.configured && cloud.session && canEditCloud(cloud.profile));
 
@@ -189,24 +227,62 @@ function DocumentosPage() {
     categoria: CategoriaArchivo,
   ) => {
     if (!files || files.length === 0) return;
-    const targetObra = obraId === "__general__" ? "" : obraId;
-    if (!targetObra) {
-      toast.error("Seleccioná una obra para asociar las fotos.");
-      return;
-    }
     setSubiendo(true);
     let ok = 0;
     try {
+      const targetObra = ensureObraParaCaptura(obraId, obras, true);
       for (const f of Array.from(files)) {
         const nombreFinal = formatNombreConCategoria(f.name, categoria);
-        await subirFotoNube({ blob: f, nombreArchivo: nombreFinal, obraId: targetObra });
+        await subirFotoNube({ blob: f, nombreArchivo: nombreFinal, obraId: targetObra.id });
         ok += 1;
       }
-      toast.success(ok === 1 ? "Foto cifrada y guardada." : `${ok} fotos cifradas y guardadas.`);
+      toast.success(
+        ok === 1
+          ? `Foto guardada en "${targetObra.nombre}".`
+          : `${ok} fotos guardadas en "${targetObra.nombre}".`,
+      );
       setUploadModalOpen(false);
       await recargar();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo subir la foto.");
+    } finally {
+      setSubiendo(false);
+    }
+  };
+
+  const manejarDropArchivos = async (files: FileList | null) => {
+    if (!files || files.length === 0 || !puedeEditar) return;
+    const arr = Array.from(files);
+    const imgs = arr.filter((f) => f.type.startsWith("image/"));
+    const docs = arr.filter((f) => !f.type.startsWith("image/"));
+    const targetObra =
+      filtroObra !== "todas" && filtroObra !== "__generales__"
+        ? ensureObraParaCaptura(filtroObra, obras, true)
+        : ensureObraParaCaptura("__general__", obras, true);
+    setSubiendo(true);
+    try {
+      for (const f of docs) {
+        await subirPdfNube({
+          blob: f,
+          nombreArchivo: formatNombreConCategoria(f.name, "Plano"),
+          obraId: targetObra.id,
+        });
+      }
+      for (const f of imgs) {
+        await subirFotoNube({
+          blob: f,
+          nombreArchivo: formatNombreConCategoria(f.name, "Foto de avance"),
+          obraId: targetObra.id,
+        });
+      }
+      toast.success(
+        arr.length === 1
+          ? `Archivo guardado en "${targetObra.nombre}".`
+          : `${arr.length} archivos guardados en "${targetObra.nombre}".`,
+      );
+      await recargar();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo subir el archivo.");
     } finally {
       setSubiendo(false);
     }
@@ -278,6 +354,63 @@ function DocumentosPage() {
         <Metric label="Fotos cifradas" value={String(fotos.length)} />
         <Metric label="Notas de obra" value={String(totalNotas)} />
       </section>
+
+      {puedeEditar && (
+        <section
+          onDragOver={(e) => {
+            e.preventDefault();
+            setArrastrando(true);
+          }}
+          onDragLeave={() => setArrastrando(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setArrastrando(false);
+            void manejarDropArchivos(e.dataTransfer.files);
+          }}
+          className={`flex flex-col items-center justify-between gap-3 rounded-2xl border-2 border-dashed p-4 text-center transition-colors sm:flex-row sm:text-left ${
+            arrastrando
+              ? "border-primary bg-primary/10"
+              : "border-border bg-card/70 hover:border-primary/45"
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
+              {subiendo ? (
+                <Loader2 className="h-5 w-5 animate-spin" />
+              ) : (
+                <CloudUpload className="h-5 w-5" />
+              )}
+            </span>
+            <div>
+              <p className="text-sm font-bold text-foreground">
+                {subiendo ? "Cifrando y subiendo archivos…" : "Subida rápida (arrastrá PDFs o fotos acá)"}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Se cifran automáticamente y se guardan en la obra seleccionada (o en Obra general).
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              disabled={subiendo}
+              onClick={() => abrirModalSubida(undefined, "Plano")}
+            >
+              <Upload className="h-4 w-4" /> Subir Plano / PDF
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={subiendo}
+              onClick={() => abrirModalSubida(undefined, "Foto de avance")}
+            >
+              <ImagePlus className="h-4 w-4 text-primary" /> Subir / Sacar Foto
+            </Button>
+          </div>
+        </section>
+      )}
 
       <section className="space-y-2">
         <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -503,16 +636,12 @@ function DocumentosPage() {
                 type="button"
                 variant="outline"
                 className="h-20 flex-col gap-1.5"
-                disabled={subiendo || modalObraId === "__general__"}
+                disabled={subiendo}
                 onClick={() => modalFotoInputRef.current?.click()}
               >
                 <Camera className="h-5 w-5" />
                 <span className="text-xs font-semibold">
-                  {modalObraId === "__general__"
-                    ? "Elegí obra p/ foto"
-                    : subiendo
-                      ? "Subiendo…"
-                      : "Elegir / sacar foto"}
+                  {subiendo ? "Subiendo…" : "Elegir / sacar foto"}
                 </span>
               </Button>
             </div>
@@ -600,9 +729,9 @@ function DocumentosPage() {
                             >
                               <button
                                 type="button"
-                                onClick={() => void abrirArchivoNube(archivo)}
+                                onClick={() => setPreviewFoto({ archivo, url })}
                                 className="block aspect-square w-full bg-muted"
-                                title="Abrir foto"
+                                title="Ampliar foto"
                               >
                                 <img
                                   src={url}
@@ -610,35 +739,37 @@ function DocumentosPage() {
                                   className="h-full w-full object-cover"
                                 />
                               </button>
-                              <div className="flex items-center justify-between gap-1 px-2 py-1.5 text-[11px]">
-                                <span className="truncate">{archivo.nombre}</span>
-                                <div className="flex shrink-0">
+                              <div className="space-y-1.5 p-2 text-[11px]">
+                                <span className="block truncate font-medium">
+                                  {parseCategoriaArchivo(archivo.nombre).limpio}
+                                </span>
+                                <div className="flex items-center gap-1">
                                   <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-6 w-6"
-                                    onClick={() => void descargarArchivoNube(archivo)}
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-7 flex-1 gap-1 px-1.5 text-[11px]"
+                                    disabled={Boolean(busyArchivo)}
+                                    onClick={() => void manejarArchivo(archivo, "descargar")}
                                     title="Descargar"
                                   >
-                                    <Download className="h-3 w-3" />
+                                    {busyArchivo?.id === archivo.id &&
+                                    busyArchivo.accion === "descargar" ? (
+                                      <Loader2 className="h-3 w-3 animate-spin" />
+                                    ) : (
+                                      <Download className="h-3 w-3" />
+                                    )}
+                                    <span>Descargar</span>
                                   </Button>
                                   {canEditCloud(cloud.profile) && (
                                     <Button
                                       variant="ghost"
                                       size="icon"
-                                      className="h-6 w-6 text-destructive"
-                                      onClick={async () => {
-                                        try {
-                                          await eliminarArchivoNube(archivo);
-                                          toast.success("Foto eliminada.");
-                                          await recargar();
-                                        } catch (err) {
-                                          toast.error(err instanceof Error ? err.message : "Error");
-                                        }
-                                      }}
+                                      className="h-7 w-7 shrink-0 text-destructive"
+                                      disabled={Boolean(busyArchivo)}
+                                      onClick={() => void manejarArchivo(archivo, "borrar")}
                                       title="Eliminar"
                                     >
-                                      <Trash2 className="h-3 w-3" />
+                                      <Trash2 className="h-3.5 w-3.5" />
                                     </Button>
                                   )}
                                 </div>
@@ -661,58 +792,85 @@ function DocumentosPage() {
                         </p>
                       ) : (
                         <ul className="divide-y rounded-lg border">
-                          {pdfsObra.map((doc) => (
-                            <li key={doc.id} className="flex items-center gap-2 px-3 py-2 text-sm">
-                              <FileText className="h-4 w-4 shrink-0 text-primary" />
-                              <div className="min-w-0 flex-1">
-                                <p className="truncate font-medium">{doc.nombre}</p>
-                                <p className="text-xs text-muted-foreground">
-                                  {new Date(doc.createdAt).toLocaleString("es-AR", {
-                                    dateStyle: "medium",
-                                    timeStyle: "short",
-                                  })}{" "}
-                                  · {Math.max(1, Math.round(doc.sizeBytes / 1024))} KB
-                                </p>
-                              </div>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8"
-                                title="Abrir PDF"
-                                onClick={() => void abrirArchivoNube(doc)}
+                          {pdfsObra.map((doc) => {
+                            const parsed = parseCategoriaArchivo(doc.nombre);
+                            const busyVer =
+                              busyArchivo?.id === doc.id && busyArchivo.accion === "abrir";
+                            const busyDesc =
+                              busyArchivo?.id === doc.id && busyArchivo.accion === "descargar";
+                            return (
+                              <li
+                                key={doc.id}
+                                className="flex flex-wrap items-center gap-2.5 px-3 py-2.5 text-sm"
                               >
-                                <ExternalLink className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8"
-                                title="Descargar"
-                                onClick={() => void descargarArchivoNube(doc)}
-                              >
-                                <Download className="h-4 w-4" />
-                              </Button>
-                              {canEditCloud(cloud.profile) && (
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8 text-destructive"
-                                  title="Eliminar"
-                                  onClick={async () => {
-                                    try {
-                                      await eliminarArchivoNube(doc);
-                                      toast.success("PDF eliminado.");
-                                      await recargar();
-                                    } catch (err) {
-                                      toast.error(err instanceof Error ? err.message : "Error");
-                                    }
-                                  }}
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </Button>
-                              )}
-                            </li>
-                          ))}
+                                <FileText className="h-4 w-4 shrink-0 text-primary" />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {parsed.categoria && (
+                                      <span
+                                        className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${parsed.badgeCls}`}
+                                      >
+                                        {parsed.categoria}
+                                      </span>
+                                    )}
+                                    <p className="truncate font-medium">{parsed.limpio}</p>
+                                  </div>
+                                  <p className="text-xs text-muted-foreground">
+                                    {new Date(doc.createdAt).toLocaleString("es-AR", {
+                                      dateStyle: "medium",
+                                      timeStyle: "short",
+                                    })}{" "}
+                                    · {Math.max(1, Math.round(doc.sizeBytes / 1024))} KB
+                                  </p>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-8 gap-1 px-2.5 text-xs"
+                                    disabled={Boolean(busyArchivo)}
+                                    title="Abrir PDF"
+                                    onClick={() => void manejarArchivo(doc, "abrir")}
+                                  >
+                                    {busyVer ? (
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                      <ExternalLink className="h-3.5 w-3.5" />
+                                    )}
+                                    <span className="hidden sm:inline">
+                                      {busyVer ? "Abriendo…" : "Ver"}
+                                    </span>
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    className="h-8 gap-1 px-2.5 text-xs font-semibold"
+                                    disabled={Boolean(busyArchivo)}
+                                    title="Descargar"
+                                    onClick={() => void manejarArchivo(doc, "descargar")}
+                                  >
+                                    {busyDesc ? (
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                      <Download className="h-3.5 w-3.5" />
+                                    )}
+                                    <span>{busyDesc ? "Bajando…" : "Descargar"}</span>
+                                  </Button>
+                                  {canEditCloud(cloud.profile) && (
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-8 w-8 text-destructive"
+                                      disabled={Boolean(busyArchivo)}
+                                      title="Eliminar"
+                                      onClick={() => void manejarArchivo(doc, "borrar")}
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                  )}
+                                </div>
+                              </li>
+                            );
+                          })}
                         </ul>
                       )}
                     </div>
@@ -819,62 +977,132 @@ function DocumentosPage() {
             <Vacio>No hay documentos generales guardados sin obra.</Vacio>
           ) : (
             <ul className="divide-y">
-              {pdfsGenerales.map((doc) => (
-                <li key={doc.id} className="flex items-center gap-2 py-2.5 text-sm">
-                  <FileText className="h-4 w-4 shrink-0 text-primary" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{doc.nombre}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {new Date(doc.createdAt).toLocaleString("es-AR", {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      })}{" "}
-                      · {Math.max(1, Math.round(doc.sizeBytes / 1024))} KB
-                    </p>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    onClick={() => void abrirArchivoNube(doc)}
-                    title="Abrir PDF"
-                  >
-                    <ExternalLink className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    onClick={() => void descargarArchivoNube(doc)}
-                    title="Descargar"
-                  >
-                    <Download className="h-4 w-4" />
-                  </Button>
-                  {canEditCloud(cloud.profile) && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 text-destructive"
-                      onClick={async () => {
-                        try {
-                          await eliminarArchivoNube(doc);
-                          toast.success("PDF eliminado.");
-                          await recargar();
-                        } catch (err) {
-                          toast.error(err instanceof Error ? err.message : "Error");
-                        }
-                      }}
-                      title="Eliminar"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  )}
-                </li>
-              ))}
+              {pdfsGenerales.map((doc) => {
+                const parsed = parseCategoriaArchivo(doc.nombre);
+                const busyVer = busyArchivo?.id === doc.id && busyArchivo.accion === "abrir";
+                const busyDesc = busyArchivo?.id === doc.id && busyArchivo.accion === "descargar";
+                return (
+                  <li key={doc.id} className="flex flex-wrap items-center gap-2.5 py-2.5 text-sm">
+                    <FileText className="h-4 w-4 shrink-0 text-primary" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {parsed.categoria && (
+                          <span
+                            className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${parsed.badgeCls}`}
+                          >
+                            {parsed.categoria}
+                          </span>
+                        )}
+                        <p className="truncate font-medium">{parsed.limpio}</p>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {new Date(doc.createdAt).toLocaleString("es-AR", {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}{" "}
+                        · {Math.max(1, Math.round(doc.sizeBytes / 1024))} KB
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1 px-2.5 text-xs"
+                        disabled={Boolean(busyArchivo)}
+                        onClick={() => void manejarArchivo(doc, "abrir")}
+                        title="Abrir PDF"
+                      >
+                        {busyVer ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        )}
+                        <span className="hidden sm:inline">{busyVer ? "Abriendo…" : "Ver"}</span>
+                      </Button>
+                      <Button
+                        size="sm"
+                        className="h-8 gap-1 px-2.5 text-xs font-semibold"
+                        disabled={Boolean(busyArchivo)}
+                        onClick={() => void manejarArchivo(doc, "descargar")}
+                        title="Descargar"
+                      >
+                        {busyDesc ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                        <span>{busyDesc ? "Bajando…" : "Descargar"}</span>
+                      </Button>
+                      {canEditCloud(cloud.profile) && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive"
+                          disabled={Boolean(busyArchivo)}
+                          onClick={() => void manejarArchivo(doc, "borrar")}
+                          title="Eliminar"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Panel>
       )}
+
+      {/* Visor rápido de fotos */}
+      <Dialog open={Boolean(previewFoto)} onOpenChange={(next) => !next && setPreviewFoto(null)}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="truncate text-base">
+              {previewFoto ? parseCategoriaArchivo(previewFoto.archivo.nombre).limpio : "Foto"}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Foto cifrada en tu nube privada. Podés descargarla o abrirla en tamaño completo.
+            </DialogDescription>
+          </DialogHeader>
+          {previewFoto && (
+            <div className="space-y-3">
+              <div className="max-h-[65vh] overflow-hidden rounded-xl border bg-black/40">
+                <img
+                  src={previewFoto.url}
+                  alt={previewFoto.archivo.nombre}
+                  className="mx-auto max-h-[65vh] w-auto object-contain"
+                />
+              </div>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={Boolean(busyArchivo)}
+                  onClick={() => void manejarArchivo(previewFoto.archivo, "abrir")}
+                >
+                  <ExternalLink className="h-4 w-4" /> Abrir en pestaña
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={Boolean(busyArchivo)}
+                  onClick={() => void manejarArchivo(previewFoto.archivo, "descargar")}
+                >
+                  {busyArchivo?.id === previewFoto.archivo.id &&
+                  busyArchivo.accion === "descargar" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Download className="h-4 w-4" />
+                  )}
+                  Descargar foto
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
