@@ -9,7 +9,7 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { Bell, LayoutGrid, Sparkles, X } from "lucide-react";
+import { Bell, Compass, LayoutGrid, Sparkles, X } from "lucide-react";
 
 import appCss from "../styles.css?url";
 import { hydrateStore, useAppState } from "../lib/obras-store";
@@ -183,19 +183,32 @@ function RootComponent() {
                 </span>
                 <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
                   <AsistenteObraModal
+                    listenGlobalEvent
                     trigger={
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
+                        data-tour="header-asistente"
                         className="h-8 gap-1 px-2 text-xs"
-                        title="Abrir Asistente de Obra (Voz, Cálculos, Presupuestos y Agenda)"
+                        title="Abrir Asistente de Obra (Voz e IA)"
                       >
                         <Sparkles className="h-3.5 w-3.5 text-primary" />
-                        <span className="hidden sm:inline">Asistente</span>
+                        <span>Voz e IA</span>
                       </Button>
                     }
                   />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 shrink-0"
+                    title="Ver tutorial paso a paso"
+                    aria-label="Ver tutorial paso a paso"
+                    onClick={() => window.dispatchEvent(new CustomEvent("app:open-tour"))}
+                  >
+                    <Compass className="h-4 w-4 text-primary" />
+                  </Button>
                   <InstallAppButton appName="ObraPro" />
                   <Button asChild variant="ghost" size="sm" className="hidden h-8 gap-1.5 px-2 text-xs sm:inline-flex">
                     <a
@@ -252,9 +265,9 @@ function RootComponent() {
             </div>
           </div>
           <MobileBottomNav />
+          <QuickTourDialog />
         </SidebarProvider>
       </AuthGate>
-      <QuickTourDialog />
       <Toaster richColors position="top-center" />
     </QueryClientProvider>
   );

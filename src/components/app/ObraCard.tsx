@@ -1,13 +1,13 @@
 import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Banknote, Calculator, FileUp, MapPin, MessageCircle, Pencil, Ruler, StickyNote, Trash2 } from "lucide-react";
+import { BellPlus, Banknote, Calculator, FileUp, MapPin, MessageCircle, Pencil, Ruler, StickyNote, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ObraDialog } from "./ObraDialog";
 import { MovimientoDialog } from "./MovimientoDialog";
-import { NotaRapida } from "./NotaRapida";
+import { QuickNotaModal, QuickRecordatorioModal } from "./AccionesCampoObra";
 import { canEditCloud, subirDocumentoObraNube, useCloudStatus } from "@/lib/cloud-sync";
 import { ESTADOS, deleteObra, upsertObra, type Estado, type Obra } from "@/lib/obras-store";
 import { fmtMoney, fmtNum } from "@/lib/format";
@@ -104,14 +104,14 @@ export function ObraCard({ obra }: { obra: Obra }) {
             </div>
           </div>
 
-          <div className={cn("grid gap-2", puedeSubirDoc ? "grid-cols-3" : "grid-cols-2")}>
+          <div className={cn("grid gap-1.5", puedeSubirDoc ? "grid-cols-4" : "grid-cols-3")}>
             <MovimientoDialog
               obraId={obra.id}
               trigger={
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-auto min-h-11 w-full flex-col gap-1 px-2 py-2 text-center text-[11px] font-medium leading-tight"
+                  className="h-auto min-h-11 w-full flex-col gap-1 px-1.5 py-2 text-center text-[11px] font-medium leading-tight"
                   aria-label="Registrar pagos o cobros"
                   title="Registrar pagos o cobros"
                 >
@@ -120,18 +120,33 @@ export function ObraCard({ obra }: { obra: Obra }) {
                 </Button>
               }
             />
-            <NotaRapida
-              obraId={obra.id}
+            <QuickNotaModal
+              defaultObraId={obra.id}
               trigger={
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-auto min-h-11 w-full flex-col gap-1 px-2 py-2 text-center text-[11px] font-medium leading-tight"
-                  aria-label="Notas rápidas"
-                  title="Notas rápidas"
+                  className="h-auto min-h-11 w-full flex-col gap-1 px-1.5 py-2 text-center text-[11px] font-medium leading-tight"
+                  aria-label="Nota rápida por texto o voz"
+                  title="Nota rápida por texto o voz"
                 >
-                  <StickyNote className="h-4 w-4 shrink-0 text-primary" />
-                  <span className="w-full truncate">Notas</span>
+                  <StickyNote className="h-4 w-4 shrink-0 text-emerald-500" />
+                  <span className="w-full truncate">Nota</span>
+                </Button>
+              }
+            />
+            <QuickRecordatorioModal
+              defaultObraId={obra.id}
+              trigger={
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-auto min-h-11 w-full flex-col gap-1 px-1.5 py-2 text-center text-[11px] font-medium leading-tight"
+                  aria-label="Nuevo recordatorio o alarma"
+                  title="Nuevo recordatorio o alarma"
+                >
+                  <BellPlus className="h-4 w-4 shrink-0 text-amber-500" />
+                  <span className="w-full truncate">Alerta</span>
                 </Button>
               }
             />
@@ -140,14 +155,14 @@ export function ObraCard({ obra }: { obra: Obra }) {
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-auto min-h-11 w-full flex-col gap-1 px-2 py-2 text-center text-[11px] font-medium leading-tight"
+                  className="h-auto min-h-11 w-full flex-col gap-1 px-1.5 py-2 text-center text-[11px] font-medium leading-tight"
                   aria-label="Subir comprobante, recibo, pago, foto o plano"
                   title="Subir comprobante, recibo, pago, foto o plano"
                   disabled={subiendoDoc}
                   onClick={() => docInputRef.current?.click()}
                 >
-                  <FileUp className="h-4 w-4 shrink-0 text-primary" />
-                  <span className="w-full truncate">{subiendoDoc ? "Subiendo…" : "Subir doc."}</span>
+                  <FileUp className="h-4 w-4 shrink-0 text-sky-500" />
+                  <span className="w-full truncate">{subiendoDoc ? "Subiendo…" : "Archivo"}</span>
                 </Button>
                 <input
                   ref={docInputRef}

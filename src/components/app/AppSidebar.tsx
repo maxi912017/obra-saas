@@ -1,5 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
+  Calculator,
   FolderOpen,
   HardHat,
   LayoutDashboard,
@@ -28,6 +29,7 @@ import { ErrorLogButton } from "./ErrorLogButton";
 const secciones = [
   { title: "Inicio y Agenda", url: "/", icon: LayoutDashboard },
   { title: "Obras y Cómputos", url: "/obras", icon: HardHat },
+  { title: "Calculadora rápida", url: "/calculadora", icon: Calculator, tour: "nav-calculadora" },
   { title: "Archivos en la nube", url: "/documentos", icon: FolderOpen },
   { title: "Pagos y Caja", url: "/finanzas", icon: Wallet },
   { title: "Contactos", url: "/clientes", icon: Users },
@@ -46,10 +48,12 @@ function isSectionActive(currentPath: string, itemUrl: string): boolean {
   if (itemUrl === "/obras") {
     return (
       currentPath.startsWith("/obras") ||
-      currentPath.startsWith("/calculadora") ||
       currentPath.startsWith("/compras") ||
       currentPath.startsWith("/catalogo")
     );
+  }
+  if (itemUrl === "/calculadora") {
+    return currentPath.startsWith("/calculadora");
   }
   if (itemUrl === "/finanzas") {
     return (
@@ -102,7 +106,11 @@ export function AppSidebar() {
                         : (DESCRIPCIONES_SIDEBAR[item.url] ?? item.title)
                     }
                   >
-                    <Link to={item.url} onClick={() => setOpenMobile(false)}>
+                    <Link
+                      to={item.url}
+                      data-tour={"tour" in item ? item.tour : undefined}
+                      onClick={() => setOpenMobile(false)}
+                    >
                       <item.icon className="h-4 w-4" />
                       <span>{item.title}</span>
                     </Link>

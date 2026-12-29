@@ -12,15 +12,12 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
-  ChevronDown,
-  ChevronUp,
   Crown,
   DollarSign,
   Droplets,
   ExternalLink,
   FileDown,
   FileSpreadsheet,
-  Lightbulb,
   Loader2,
   MessageCircle,
   Mic,
@@ -113,35 +110,13 @@ function saveLocalDailyIaUsage(count: number): void {
   }
 }
 
-const EJEMPLOS_CATEGORIAS = [
-  {
-    grupo: "Cálculos y presupuestos",
-    items: [
-      "Presupuestame una pared de 8 x 2,60 con ladrillo hueco del 12 y encadenado",
-      "Platea de 6 x 10",
-      "Revoque exterior de 12 x 3 con 1 puerta",
-      "Carpeta hidrófuga de 4 x 5",
-    ],
-  },
-  {
-    grupo: "Agenda, caja y empleados",
-    items: [
-      "¿Tengo algún vencimiento o pago para hoy?",
-      "¿Cuánto tengo pendiente de pagos a empleados y jornal UOCRA?",
-      "¿Cuál es mi saldo de caja y obras activas?",
-    ],
-  },
-  {
-    grupo: "Consultas técnicas con IA",
-    items: [
-      "¿Qué cuidados debo tener al hormigonar una losa un día de mucho calor?",
-      "¿Cómo preparo la mezcla para carpeta hidrófuga y hormigón H21?",
-      "¿Cómo evitar fisuras en un revoque exterior?",
-    ],
-  },
-];
-
-export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
+export function AsistenteObraModal({
+  trigger,
+  listenGlobalEvent = false,
+}: {
+  trigger?: ReactNode;
+  listenGlobalEvent?: boolean;
+}) {
   const appState = useAppState();
   const { obras } = appState;
   const cloud = useCloudStatus();
@@ -155,7 +130,6 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
   const [obraDestino, setObraDestino] = useState<string>("__nueva__");
   const [incluirPdfAlCrear, setIncluirPdfAlCrear] = useState(false);
   const [creandoModulo, setCreandoModulo] = useState(false);
-  const [mostrarSugerencias, setMostrarSugerencias] = useState(false);
   const [escuchando, setEscuchando] = useState(false);
   const [soportaVoz, setSoportaVoz] = useState(false);
   const [consultandoIa, setConsultandoIa] = useState(false);
@@ -195,6 +169,13 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
       detenerGrabacionSinProcesar();
     };
   }, []);
+
+  useEffect(() => {
+    if (!listenGlobalEvent || typeof window === "undefined") return;
+    const onOpenAssistant = () => setOpen(true);
+    window.addEventListener("app:open-assistant", onOpenAssistant);
+    return () => window.removeEventListener("app:open-assistant", onOpenAssistant);
+  }, [listenGlobalEvent]);
 
   useEffect(() => {
     if (!open) {
@@ -325,7 +306,6 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
   const procesarConsulta = async (texto: string, forzarSoloIa = false) => {
     const limpio = texto.trim();
     if (!limpio) return;
-    setMostrarSugerencias(false);
 
     if (modoMultiAudio && !forzarSoloIa) {
       sumarTextoABorrador(limpio);
@@ -650,8 +630,6 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
     </Button>
   );
 
-  const sugerenciasVisibles = historial.length === 0 || mostrarSugerencias;
-
   return (
     <>
       {triggerNode}
@@ -751,22 +729,6 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
                       ))}
                     </select>
                   </div>
-
-                  {historial.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setMostrarSugerencias((v) => !v)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-md border bg-background px-2.5 py-1.5 text-[11px] font-semibold text-primary"
-                    >
-                      <Lightbulb className="h-3.5 w-3.5" />
-                      Ejemplos
-                      {mostrarSugerencias ? (
-                        <ChevronUp className="h-3.5 w-3.5" />
-                      ) : (
-                        <ChevronDown className="h-3.5 w-3.5" />
-                      )}
-                    </button>
-                  )}
                 </div>
 
                 {/* Modo multi-audio incremental para armar presupuestos por ítems */}
@@ -899,32 +861,18 @@ export function AsistenteObraModal({ trigger }: { trigger?: ReactNode }) {
                   )}
                 </div>
 
-                {sugerenciasVisibles && (
-                  <div className="space-y-2.5 rounded-xl border bg-card p-3">
-                    <p className="text-xs text-muted-foreground">
-                      Tocá un ejemplo o hablá con el botón <b>Audio</b> de abajo (cálculos,
-                      presupuestos, vencimientos, pagos o consultas libres con IA):
+                {historial.length === 0 && borradorItems.length === 0 && !consultandoIa && (
+                  <div className="flex flex-col items-center justify-center rounded-xl border border-dashed bg-card/50 px-5 py-8 text-center">
+                    <span className="mb-3 grid h-12 w-12 place-items-center rounded-full bg-primary/15 text-primary">
+                      <Mic className="h-6 w-6" />
+                    </span>
+                    <p className="text-sm font-bold text-foreground">
+                      Hablá o escribí lo que necesites
                     </p>
-                    {EJEMPLOS_CATEGORIAS.map((cat) => (
-                      <div key={cat.grupo} className="space-y-1.5">
-                        <p className="text-[11px] font-bold uppercase tracking-wide text-primary">
-                          {cat.grupo}
-                        </p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {cat.items.map((ej) => (
-                            <button
-                              key={ej}
-                              type="button"
-                              disabled={consultandoIa}
-                              onClick={() => void procesarConsulta(ej)}
-                              className="rounded-xl border bg-muted/40 px-3 py-1.5 text-left text-xs text-foreground transition-colors active:bg-primary/15 hover:border-primary/50"
-                            >
-                              {ej}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
+                    <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
+                      Dictá medidas para calcular materiales o armar un presupuesto por voz, o
+                      preguntá sobre tu agenda, caja y dudas técnicas.
+                    </p>
                   </div>
                 )}
 

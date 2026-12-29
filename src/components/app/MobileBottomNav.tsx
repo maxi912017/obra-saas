@@ -1,6 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Calculator, HardHat, LayoutDashboard, Menu, Sparkles } from "lucide-react";
-import { AsistenteObraModal } from "@/components/app/AsistenteObraModal";
+import { Calculator, HardHat, LayoutDashboard, Menu, Plus } from "lucide-react";
+import { QuickAddMenuModal } from "@/components/app/AccionesCampoObra";
 import { useSidebar } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 
@@ -37,22 +37,27 @@ export function MobileBottomNav() {
         <span>Obras</span>
       </Link>
 
-      <AsistenteObraModal
+      <QuickAddMenuModal
         trigger={
           <button
             type="button"
+            data-tour="quick-add-btn"
             className="flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-bold text-primary"
-            aria-label="Abrir Asistente de Obra por voz"
+            aria-label="Cargar nota, recordatorio, foto u obra"
           >
-            <span className="-mt-4 grid h-11 w-11 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-background">
-              <Sparkles className="h-5 w-5" />
+            <span className="-mt-4 grid h-11 w-11 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-background transition-transform active:scale-95">
+              <Plus className="h-6 w-6 stroke-[2.5]" />
             </span>
-            <span className="leading-none">Asistente</span>
+            <span className="leading-none">Cargar</span>
           </button>
         }
       />
 
-      <Link to="/calculadora" className={itemCls(path.startsWith("/calculadora"))}>
+      <Link
+        to="/calculadora"
+        data-tour="nav-calculadora"
+        className={itemCls(path.startsWith("/calculadora"))}
+      >
         <Calculator className="h-5 w-5" />
         <span>Calcular</span>
       </Link>

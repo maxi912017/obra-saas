@@ -1,4 +1,4 @@
-import { LogOut, User } from "lucide-react";
+import { Compass, LogOut, User } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -95,6 +95,17 @@ export function UserMenu() {
             </div>
           </div>
         </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onSelect={() => {
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(new CustomEvent("app:open-tour"));
+            }
+          }}
+          className="cursor-pointer"
+        >
+          <Compass className="mr-2 h-4 w-4 text-primary" /> Ver tutorial paso a paso
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onSelect={() => void handleSignOut()}

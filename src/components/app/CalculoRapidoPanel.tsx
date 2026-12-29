@@ -72,13 +72,6 @@ const CARDS: CardMeta[] = [
   { id: "pintura", titulo: "Pintura", desc: "Látex interior / exterior", icon: PaintBucket },
 ];
 
-const EJEMPLOS_CONSULTA = [
-  "Pared de 8 x 2,60 con ladrillo hueco del 12 y encadenado",
-  "Revoque exterior de 12 x 3 con 1 puerta",
-  "Platea de 6 x 10",
-  "Carpeta hidrófuga de 4 x 5",
-];
-
 function getRecetas(
   tipo: TipoRapido,
   variante: string,
@@ -389,22 +382,6 @@ export function CalculoRapidoPanel({
             <Send className="h-4 w-4" /> Calcular
           </Button>
         </form>
-
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
-          {EJEMPLOS_CONSULTA.map((ej) => (
-            <button
-              key={ej}
-              type="button"
-              onClick={() => {
-                setConsulta(ej);
-                enviarConsulta(ej);
-              }}
-              className="rounded-full border bg-background px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
-            >
-              {ej}
-            </button>
-          ))}
-        </div>
 
         {respuesta && (
           <div className="mt-3 space-y-3 rounded-xl border bg-background p-4">

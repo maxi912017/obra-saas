@@ -216,8 +216,23 @@ function Calculadora() {
   const [pdfSecciones, setPdfSecciones] = useState<PdfSecciones>(DEFAULT_PDF_SECCIONES);
   const [soloCargadas, setSoloCargadas] = useState(false);
   const [activeTab, setActiveTab] = useState<string>(() => search.tab || "rapido");
+  const [modoCompleto, setModoCompleto] = useState<boolean>(
+    () =>
+      search.tab === "analitico" ||
+      search.tab === "parametrico" ||
+      search.tab === "mano",
+  );
   useEffect(() => {
-    if (search.tab) setActiveTab(search.tab);
+    if (search.tab) {
+      setActiveTab(search.tab);
+      if (
+        search.tab === "analitico" ||
+        search.tab === "parametrico" ||
+        search.tab === "mano"
+      ) {
+        setModoCompleto(true);
+      }
+    }
   }, [search.tab]);
 
   const ejecutarDescargaPdf = async (overrideSecciones?: Partial<PdfSecciones>) => {
@@ -439,58 +454,80 @@ function Calculadora() {
           </div>
         </section>
 
-        <p className="text-xs text-muted-foreground">
-          {pedido.length === 0 && extras.length === 0
-            ? "“Compartir pedido” está desactivado porque todavía no hay nada que pedir: cargá cantidades en el analítico, usá el rápido por m² o agregá una línea suelta."
-            : "“Descargar PDF” baja el archivo al equipo y “Guardar PDF en nube” lo archiva en tu nube privada. “Guardar proyecto” sincroniza los datos en la nube."}
-        </p>
-
-        <section className="grid gap-4 rounded-xl border bg-card p-4 shadow-card md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-1.5">
-              <Label>Obra</Label>
-              <Select value={source ? source.id : NUEVO} onValueChange={(v) => navigate({ search: v === NUEVO ? {} : { obra: v } })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NUEVO}>Cómputo nuevo (sin obra)</SelectItem>
-                  {obras.map((o) => <SelectItem key={o.id} value={o.id}>{o.nombre}</SelectItem>)}
-                </SelectContent>
-              </Select>
+        <Collapsible className="rounded-xl border bg-card p-3 shadow-card sm:p-4">
+          <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+            <div className="grid flex-1 gap-2.5 sm:grid-cols-2">
+              <div className="grid gap-1">
+                <Label className="text-xs">Obra</Label>
+                <Select value={source ? source.id : NUEVO} onValueChange={(v) => navigate({ search: v === NUEVO ? {} : { obra: v } })}>
+                  <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NUEVO}>Cómputo nuevo (sin obra)</SelectItem>
+                    {obras.map((o) => <SelectItem key={o.id} value={o.id}>{o.nombre}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="c-nombre" className="text-xs">Nombre del cómputo</Label>
+                <Input id="c-nombre" className="h-9" value={draft.nombre} onChange={(e) => { setDraft((d) => ({ ...d, nombre: e.target.value })); setDirty(true); }} />
+              </div>
             </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="c-nombre">Nombre del cómputo</Label>
-              <Input id="c-nombre" value={draft.nombre} onChange={(e) => { setDraft((d) => ({ ...d, nombre: e.target.value })); setDirty(true); }} />
+            <div className="flex flex-wrap items-center gap-2">
+              <ObraDialog obra={draft} trigger={<Button variant="secondary" size="sm" className="h-9">Datos</Button>} onSaved={(o) => navigate({ search: { obra: o.id } })} />
+              <CollapsibleTrigger asChild>
+                <Button type="button" variant="outline" size="sm" className="group h-9 gap-1.5 text-xs">
+                  Ajustes y UOCRA
+                  <ChevronDown className="h-3.5 w-3.5 transition-transform group-data-[state=open]:rotate-180" />
+                </Button>
+              </CollapsibleTrigger>
             </div>
           </div>
-          <ObraDialog obra={draft} trigger={<Button variant="secondary">Datos de la obra</Button>} onSaved={(o) => navigate({ search: { obra: o.id } })} />
-        </section>
 
-        <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Tareas con cantidad" value={String(results.length)} />
-          <Stat label="Horas oficial" value={fmtNum(tot.horasOficial, 1)} />
-          <Stat label="Horas ayudante" value={fmtNum(tot.horasAyudante, 1)} />
-          <Stat label="Costo estimado" value={tot.total > 0 ? fmtMoney(tot.total) : "Cargá precios"} accent />
-        </section>
-
-        <Settings />
-        <UocraReference />
+          <CollapsibleContent className="mt-4 space-y-4 border-t pt-4">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Stat label="Tareas con cantidad" value={String(results.length)} />
+              <Stat label="Horas oficial" value={fmtNum(tot.horasOficial, 1)} />
+              <Stat label="Horas ayudante" value={fmtNum(tot.horasAyudante, 1)} />
+              <Stat label="Costo estimado" value={tot.total > 0 ? fmtMoney(tot.total) : "Cargá precios"} accent />
+            </div>
+            <Settings />
+            <UocraReference />
+          </CollapsibleContent>
+        </Collapsible>
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="h-auto w-full flex-wrap justify-start">
-            <TabsTrigger value="rapido">1 · Cálculo rápido (Corralón)</TabsTrigger>
-            <TabsTrigger value="analitico">2 · Cómputo detallado</TabsTrigger>
-            <TabsTrigger value="parametrico">3 · Rápido por m²</TabsTrigger>
-            <TabsTrigger value="pedido">4 · Lista de materiales</TabsTrigger>
-            <TabsTrigger value="mano">5 · Mano de obra</TabsTrigger>
-            <TabsTrigger value="presupuesto">6 · Presupuesto en pesos ($)</TabsTrigger>
-          </TabsList>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <TabsList className="h-auto w-full flex-wrap justify-start sm:w-auto">
+              <TabsTrigger value="rapido">Cálculo rápido</TabsTrigger>
+              <TabsTrigger value="presupuesto">Presupuesto ($)</TabsTrigger>
+              <TabsTrigger value="pedido">Lista de materiales</TabsTrigger>
+              {modoCompleto && (
+                <>
+                  <TabsTrigger value="analitico">Cómputo detallado</TabsTrigger>
+                  <TabsTrigger value="parametrico">Rápido por m²</TabsTrigger>
+                  <TabsTrigger value="mano">Mano de obra</TabsTrigger>
+                </>
+              )}
+            </TabsList>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-8 gap-1 px-2 text-xs text-primary"
+              onClick={() => setModoCompleto((v) => !v)}
+            >
+              {modoCompleto
+                ? "Ocultar pestañas avanzadas"
+                : "Más herramientas (cómputo por rubro, m² y mano de obra)"}
+            </Button>
+          </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            {activeTab === "rapido" && "Modo albañil: elegí tarea y medidas para sacar materiales redondeados y mezcla en baldes al instante."}
-            {activeTab === "analitico" && "Modo constructora/estudio: planilla por locales, descuento de aberturas y cómputo rubro por rubro."}
+            {activeTab === "rapido" && "Elegí tarea y medidas para sacar materiales redondeados y mezcla en baldes al instante."}
+            {activeTab === "analitico" && "Planilla por locales, descuento de aberturas y cómputo rubro por rubro."}
             {activeTab === "parametrico" && "Estimación rápida partiendo de los m² totales de la vivienda u obra."}
             {activeTab === "pedido" && "Lista consolidada de compras redondeadas para pasar al corralón."}
             {activeTab === "mano" && "Horas oficiales y ayudantes estimadas según escala UOCRA."}
-            {activeTab === "presupuesto" && "Cotización comercial en pesos: trabajo completo o solo mano de obra, con ítems editables y dictado por voz."}
+            {activeTab === "presupuesto" && "Cotización comercial en pesos: trabajo completo o solo mano de obra, con ítems editables."}
           </p>
 
           <TabsContent value="rapido" className="mt-4">

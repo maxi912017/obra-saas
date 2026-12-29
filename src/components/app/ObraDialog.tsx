@@ -35,13 +35,22 @@ export function ObraDialog({
   obra,
   trigger,
   onSaved,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   obra?: Obra;
   trigger: ReactNode;
   onSaved?: (o: Obra) => void;
+  open?: boolean;
+  onOpenChange?: (next: boolean) => void;
 }) {
   const { contactos } = useAppState();
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (next: boolean) => {
+    if (controlledOpen === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
   const [f, setF] = useState<Obra>(() => obra ?? blankObra());
   const [contactoMatch, setContactoMatch] = useState<Contacto | null>(null);
   const [etiquetaContacto, setEtiquetaContacto] = useState<TipoContacto>("cliente");
