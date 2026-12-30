@@ -100,7 +100,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     // twitter:image here: every page without its own would inherit the root's preview image.
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { title: "ObraPro — Gestión de obras y cómputo de materiales" },
       { name: "description", content: "Plataforma multiusuario de gestión de obras, cómputo métrico y presupuestos." },
       { name: "author", content: "ObraPro" },
@@ -172,19 +172,19 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <AuthGate>
         <SidebarProvider>
-          <div className="flex min-h-screen w-full">
+          <div className="flex min-h-dvh w-full max-w-full">
             <AppSidebar />
             <div className="flex min-w-0 flex-1 flex-col">
-              <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur print:hidden">
+              <header className="sticky top-0 z-20 flex h-14 w-full max-w-full items-center gap-1.5 border-b bg-background/85 px-2.5 backdrop-blur sm:gap-2 sm:px-3 print:hidden">
                 <SidebarTrigger className="shrink-0" />
-                <div className="h-5 w-px shrink-0 bg-border" />
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="hidden h-5 w-px shrink-0 bg-border sm:block" />
+                <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
                   <img
                     src="/obrapro-icon.svg?v=3"
                     alt=""
                     className="h-7 w-7 shrink-0 rounded-lg shadow-sm"
                   />
-                  <span className="shrink-0 font-display text-base font-extrabold tracking-tight">
+                  <span className="truncate font-display text-sm font-extrabold tracking-tight sm:text-base">
                     ObraPro
                   </span>
                 </div>
@@ -201,7 +201,8 @@ function RootComponent() {
                         title="Abrir Asistente de Obra (Voz e IA)"
                       >
                         <Sparkles className="h-3.5 w-3.5 text-primary" />
-                        <span>Voz e IA</span>
+                        <span className="sm:hidden">IA</span>
+                        <span className="hidden sm:inline">Voz e IA</span>
                       </Button>
                     }
                   />
@@ -209,7 +210,7 @@ function RootComponent() {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 shrink-0"
+                    className="hidden h-8 w-8 shrink-0 sm:inline-flex"
                     title="Ver tutorial paso a paso"
                     aria-label="Ver tutorial paso a paso"
                     onClick={() => window.dispatchEvent(new CustomEvent("app:open-tour"))}
@@ -217,7 +218,7 @@ function RootComponent() {
                     <Compass className="h-4 w-4 text-primary" />
                   </Button>
                   <InstallAppButton appName="ObraPro" />
-                  <Button asChild variant="ghost" size="sm" className="hidden h-8 gap-1.5 px-2 text-xs sm:inline-flex">
+                  <Button asChild variant="ghost" size="sm" className="hidden h-8 gap-1.5 px-2 text-xs lg:inline-flex">
                     <a
                       href={`${PORTAL_URL.replace(/\/$/, "")}/mis-apps`}
                       target="_blank"
@@ -265,7 +266,7 @@ function RootComponent() {
                   </div>
                 </div>
               )}
-              <main className="flex-1 pb-20 md:pb-0">
+              <main className="min-w-0 flex-1 pb-20 md:pb-0">
                 {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
                 <Outlet />
               </main>

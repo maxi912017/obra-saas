@@ -533,10 +533,9 @@ export function LicenseBadge() {
 
   if (isDevSuper) {
     return (
-      <span className="inline-flex h-8 items-center gap-1.5 rounded-md border border-sky-500/35 bg-sky-500/10 px-2.5 text-xs font-semibold text-sky-700 dark:text-sky-300">
+      <span className="hidden h-8 items-center gap-1.5 rounded-md border border-sky-500/35 bg-sky-500/10 px-2.5 text-xs font-semibold text-sky-700 md:inline-flex dark:text-sky-300">
         <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-        <span className="hidden sm:inline">Desarrollador · Superusuario</span>
-        <span className="sm:hidden">Dev</span>
+        <span>Desarrollador · Superusuario</span>
       </span>
     );
   }
@@ -545,7 +544,7 @@ export function LicenseBadge() {
 
   if (lic.planType === "pago_unico" && lic.expiresAt === null) {
     return (
-      <span className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+      <span className="hidden h-8 items-center gap-1.5 rounded-md border bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-700 md:inline-flex dark:text-emerald-300">
         Acceso vitalicio
       </span>
     );
@@ -561,16 +560,14 @@ export function LicenseBadge() {
   return (
     <div
       className={cn(
-        alerta ? "hidden md:inline-flex" : "inline-flex",
-        "h-8 items-center gap-1.5 rounded-md border px-2 text-xs font-medium sm:gap-2 sm:px-2.5",
+        "hidden h-8 items-center gap-1.5 rounded-md border px-2 text-xs font-medium sm:gap-2 sm:px-2.5 md:inline-flex",
         alerta
           ? "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
           : "bg-card text-muted-foreground",
       )}
     >
       <CalendarClock className="h-3.5 w-3.5 shrink-0" />
-      <span className="hidden whitespace-nowrap sm:inline">{texto}</span>
-      {!alerta && <span className="whitespace-nowrap sm:hidden">{days}d</span>}
+      <span className="whitespace-nowrap">{texto}</span>
       {alerta && (
         <a
           href={portalRenewUrl}

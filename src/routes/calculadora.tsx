@@ -513,7 +513,7 @@ function Calculadora() {
               type="button"
               variant="ghost"
               size="sm"
-              className="h-8 gap-1 px-2 text-xs text-primary"
+              className="h-auto min-h-8 max-w-full whitespace-normal px-2 py-1 text-left text-xs text-primary"
               onClick={() => setModoCompleto((v) => !v)}
             >
               {modoCompleto

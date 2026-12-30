@@ -101,6 +101,8 @@ export function getErrorLog(): ErrorLogEntry[] {
   return entries;
 }
 
+const EMPTY_ERROR_LOG: ErrorLogEntry[] = [];
+
 export function useErrorLog(): ErrorLogEntry[] {
   return useSyncExternalStore(
     (l) => {
@@ -109,7 +111,7 @@ export function useErrorLog(): ErrorLogEntry[] {
       return () => listeners.delete(l);
     },
     () => entries,
-    () => [],
+    () => EMPTY_ERROR_LOG,
   );
 }
 

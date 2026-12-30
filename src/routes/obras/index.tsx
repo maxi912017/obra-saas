@@ -79,7 +79,7 @@ function ObrasYComputos() {
 
         <TabsContent value="obras" className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+            <div className="flex w-full max-w-full gap-1.5 overflow-x-auto pb-1 sm:flex-wrap">
               {[{ key: "todas" as const, label: "Todas" }, ...ESTADOS].map((e) => (
                 <button
                   key={e.key}
