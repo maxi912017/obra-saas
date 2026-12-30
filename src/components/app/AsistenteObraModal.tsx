@@ -37,7 +37,7 @@ import {
   ejecutarAccionAsistente,
   type ModoCreacionAsistente,
 } from "@/lib/assistant-actions";
-import { APP_SLUG, PORTAL_URL, useCloudStatus } from "@/lib/cloud-sync";
+import { APP_SLUG, isDeveloperSuperuser, PORTAL_URL, useCloudStatus } from "@/lib/cloud-sync";
 import type { PresupuestoItem } from "@/lib/computo/calc";
 import { MATERIALES } from "@/lib/computo/data";
 import { fmtMoney, fmtNum } from "@/lib/format";
@@ -142,9 +142,12 @@ export function AsistenteObraModal({
   const textoSesionActualRef = useRef("");
   const restartTimerRef = useRef<number | null>(null);
 
+  const isDevSuper =
+    isDeveloperSuperuser(cloud.profile) || isDeveloperSuperuser(cloud.user?.email ?? null);
   const isPremium =
-    Boolean(cloud.license?.isActive) &&
-    (cloud.license?.planType === "mensual" || cloud.license?.planType === "pago_unico");
+    isDevSuper ||
+    (Boolean(cloud.license?.isActive) &&
+      (cloud.license?.planType === "mensual" || cloud.license?.planType === "pago_unico"));
   const iaLimit = isPremium ? PREMIUM_DAILY_LIMIT : TRIAL_DAILY_LIMIT;
   const iaRestantes = Math.max(0, iaLimit - iaUsadasHoy);
 
@@ -657,7 +660,11 @@ export function AsistenteObraModal({
                     </h2>
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
-                    {isPremium ? (
+                    {isDevSuper ? (
+                      <span>
+                        Desarrollador · Superusuario · IA Gemini y cálculos ilimitados
+                      </span>
+                    ) : isPremium ? (
                       <span>
                         IA Gemini Premium ({iaRestantes} hoy) · Cálculos ilimitados
                       </span>

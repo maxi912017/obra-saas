@@ -42,6 +42,19 @@ export const APP_SLUG =
 export const PORTAL_URL =
   (import.meta.env["VITE_PORTAL_URL"] as string | undefined)?.trim() || "https://www.impulsatunegocio.digital";
 
+export const DEVELOPER_SUPERUSER_EMAILS = new Set(["maxi.91.2017@gmail.com"]);
+
+export function isDeveloperSuperuser(
+  input?: string | { email?: string | null; rol?: string | null } | null,
+): boolean {
+  if (!input) return false;
+  if (typeof input === "string") {
+    return DEVELOPER_SUPERUSER_EMAILS.has(input.trim().toLowerCase());
+  }
+  const email = (input.email ?? "").trim().toLowerCase();
+  return DEVELOPER_SUPERUSER_EMAILS.has(email) || input.rol === "admin";
+}
+
 export type UserRol = "admin" | "editor" | "bloqueado";
 export type VaultStatus = "none" | "needs_setup" | "locked" | "unlocked";
 export type LicenseStatus = "active" | "trialing" | "expired" | "none";
@@ -140,6 +153,7 @@ export function useCloudStatus(): CloudStatusState {
 
 export function isAllowedProfile(profile: UserProfile | null): boolean {
   if (!profile) return false;
+  if (isDeveloperSuperuser(profile)) return true;
   return profile.rol === "admin" || profile.rol === "editor";
 }
 
@@ -927,9 +941,20 @@ async function loadProfileAndSync(session: Session | null) {
         createdAt: data.created_at,
       }
     : null;
-  const license = parseLicenseRow(licRow);
+  const isDevSuper =
+    isDeveloperSuperuser(profile) || isDeveloperSuperuser(session.user.email ?? null);
+  const license: UserLicense | null = isDevSuper
+    ? {
+        appSlug: APP_SLUG,
+        status: "active",
+        planType: "pago_unico",
+        expiresAt: null,
+        daysLeft: null,
+        isActive: true,
+      }
+    : parseLicenseRow(licRow);
 
-  if (!isAllowedProfile(profile) || !license?.isActive) {
+  if ((!isAllowedProfile(profile) && !isDevSuper) || !license?.isActive) {
     activeVaultKey = null;
     setStoreOwner(null);
     setCloud({

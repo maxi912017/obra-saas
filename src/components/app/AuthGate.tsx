@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import {
   APP_SLUG,
   isAllowedProfile,
+  isDeveloperSuperuser,
   lockVault,
   PORTAL_URL,
   refreshProfile,
@@ -306,7 +307,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!isAllowedProfile(cloud.profile)) {
+  const isDevSuper =
+    isDeveloperSuperuser(cloud.profile) || isDeveloperSuperuser(cloud.user?.email ?? null);
+
+  if (!isAllowedProfile(cloud.profile) && !isDevSuper) {
     return (
       <div className="relative grid min-h-screen place-items-center bg-background p-4">
         <div className="absolute right-4 top-4">
@@ -332,7 +336,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!cloud.license?.isActive) {
+  if (!cloud.license?.isActive && !isDevSuper) {
     const vencio = Boolean(cloud.license && (cloud.license.status === "expired" || cloud.license.daysLeft === 0));
     const puedeActivarTrial = !cloud.license && pricing.trialDays > 0;
 
@@ -522,8 +526,22 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
 export function LicenseBadge() {
   const cloud = useCloudStatus();
+  const isDevSuper =
+    isDeveloperSuperuser(cloud.profile) || isDeveloperSuperuser(cloud.user?.email ?? null);
   const lic = cloud.license;
-  if (!cloud.configured || !cloud.session || !lic) return null;
+  if (!cloud.configured || !cloud.session) return null;
+
+  if (isDevSuper) {
+    return (
+      <span className="inline-flex h-8 items-center gap-1.5 rounded-md border border-sky-500/35 bg-sky-500/10 px-2.5 text-xs font-semibold text-sky-700 dark:text-sky-300">
+        <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+        <span className="hidden sm:inline">Desarrollador · Superusuario</span>
+        <span className="sm:hidden">Dev</span>
+      </span>
+    );
+  }
+
+  if (!lic) return null;
 
   if (lic.planType === "pago_unico" && lic.expiresAt === null) {
     return (
@@ -570,8 +588,10 @@ export function LicenseBadge() {
 export function TrialBanner() {
   const cloud = useCloudStatus();
   const pricing = useLiveAppPricing();
+  const isDevSuper =
+    isDeveloperSuperuser(cloud.profile) || isDeveloperSuperuser(cloud.user?.email ?? null);
   const lic = cloud.license;
-  if (!cloud.configured || !cloud.session || !lic) return null;
+  if (!cloud.configured || !cloud.session || !lic || isDevSuper) return null;
   if (lic.planType === "pago_unico" && lic.expiresAt === null) return null;
 
   const days = lic.daysLeft ?? 0;

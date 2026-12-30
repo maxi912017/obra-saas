@@ -145,7 +145,7 @@ export const Route = createFileRoute("/api/ia/assistant")({
         const usedInMem = dailyUsageMemory.get(memKey) ?? 0;
         const usedSoFar = Math.max(usedInMem, parsed.data.clientUsedToday ?? 0);
 
-        if (usedSoFar >= limitToday) {
+        if (!isSuperuser && usedSoFar >= limitToday) {
           return Response.json(
             {
               ok: false,

@@ -47,6 +47,7 @@ import {
   getGoogleProviderToken,
   listarArchivosNube,
   lockVault,
+  isDeveloperSuperuser,
   refreshProfile,
   restaurarBackupNube,
   subirBackupNube,
@@ -89,10 +90,12 @@ function Configuracion() {
   const [subiendoPdf, setSubiendoPdf] = useState(false);
   const empresaSaved = useEmpresaProfile();
   const [empresaForm, setEmpresaForm] = useState(() => getEmpresaProfile());
+  const isDevSuper =
+    isDeveloperSuperuser(cloud.profile) || isDeveloperSuperuser(cloud.user?.email ?? null);
   // Durante la demo activa se habilitan todas las funciones completas; recién se bloquean al vencer.
-  const esPlanTrial = Boolean(
-    cloud.license && (!cloud.license.isActive || cloud.license.status === "expired"),
-  );
+  const esPlanTrial =
+    !isDevSuper &&
+    Boolean(cloud.license && (!cloud.license.isActive || cloud.license.status === "expired"));
   useEffect(() => {
     setEmpresaForm(empresaSaved);
   }, [empresaSaved]);
@@ -357,17 +360,23 @@ function Configuracion() {
           title="Plan y suscripción"
           desc="Tu licencia se gestiona de forma segura desde tu cuenta de Impulsa Tu Negocio con Mercado Pago."
           actions={
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={() => void refreshProfile()}>
-                <RefreshCw className="h-4 w-4" /> Verificar pago
-              </Button>
-              <Button asChild size="sm">
-                <a href={portalRenewUrl} target="_blank" rel="noreferrer">
-                  <ExternalLink className="h-4 w-4" />{" "}
-                  {cloud.license.planType === "trial" ? "Elegir plan y comprar" : "Renovar suscripción"}
-                </a>
-              </Button>
-            </div>
+            isDevSuper ? (
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-sky-500/35 bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-700 dark:text-sky-300">
+                <ShieldCheck className="h-3.5 w-3.5" /> Desarrollador · Superusuario
+              </span>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" onClick={() => void refreshProfile()}>
+                  <RefreshCw className="h-4 w-4" /> Verificar pago
+                </Button>
+                <Button asChild size="sm">
+                  <a href={portalRenewUrl} target="_blank" rel="noreferrer">
+                    <ExternalLink className="h-4 w-4" />{" "}
+                    {cloud.license.planType === "trial" ? "Elegir plan y comprar" : "Renovar suscripción"}
+                  </a>
+                </Button>
+              </div>
+            )
           }
         >
           <div className="grid gap-3 sm:grid-cols-3">
@@ -375,11 +384,13 @@ function Configuracion() {
               <p className="text-muted-foreground">Estado actual</p>
               <p className="mt-1 flex items-center gap-1.5 text-sm font-bold">
                 <CalendarClock className="h-4 w-4 text-primary" />
-                {cloud.license.planType === "trial"
-                  ? "Demo gratuita"
-                  : cloud.license.planType === "pago_unico"
-                    ? "Acceso vitalicio"
-                    : "Suscripción activa"}
+                {isDevSuper
+                  ? "Desarrollador · Superusuario"
+                  : cloud.license.planType === "trial"
+                    ? "Demo gratuita"
+                    : cloud.license.planType === "pago_unico"
+                      ? "Acceso vitalicio"
+                      : "Suscripción activa"}
               </p>
             </div>
             <div className="rounded-lg border bg-muted/40 p-3 text-xs">
@@ -770,7 +781,11 @@ function Configuracion() {
               <li className="flex flex-wrap justify-between gap-2 border-b py-2">
                 <span className="text-muted-foreground">Rol</span>
                 <span className="font-medium">
-                  {cloud.profile?.rol === "admin" ? "Administrador" : "Cuenta independiente (datos aislados)"}
+                  {isDevSuper
+                    ? "Desarrollador · Superusuario (acceso total sin vencimiento)"
+                    : cloud.profile?.rol === "admin"
+                      ? "Administrador"
+                      : "Cuenta independiente (datos aislados)"}
                 </span>
               </li>
               <li className="flex flex-wrap items-center justify-between gap-2 py-2">
