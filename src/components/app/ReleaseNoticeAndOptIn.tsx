@@ -111,14 +111,14 @@ export function ReleaseNoticeAndOptIn() {
     return () => window.removeEventListener("app:open-release-notes", onOpenUpdates);
   }, []);
 
-  const cerrarAvisoActualizacion = () => {
+  const cerrarAvisoActualizacion = (skipOptIn = false) => {
     setReleaseOpen(false);
     try {
       window.localStorage.setItem(releaseKey, "1");
     } catch {
       /* ignorar */
     }
-    if (cloud.session?.access_token) {
+    if (!skipOptIn && cloud.session?.access_token) {
       try {
         if (!window.localStorage.getItem(newsletterKey)) {
           window.setTimeout(() => setOptInOpen(true), 350);
@@ -130,10 +130,14 @@ export function ReleaseNoticeAndOptIn() {
   };
 
   const guardarOptIn = async (accept: boolean) => {
-    if (!cloud.session?.access_token) {
-      setOptInOpen(false);
-      return;
+    try {
+      window.localStorage.setItem(newsletterKey, "1");
+    } catch {
+      /* ignorar */
     }
+    setOptInOpen(false);
+
+    if (!cloud.session?.access_token) return;
     setSavingOptIn(true);
     try {
       const portalBase = PORTAL_URL.replace(/\/$/, "");
@@ -150,19 +154,11 @@ export function ReleaseNoticeAndOptIn() {
           source: "in_app_prompt",
         }),
       });
-      if (res.ok) {
-        try {
-          window.localStorage.setItem(newsletterKey, "1");
-        } catch {
-          /* ignorar */
-        }
-        setOptInOpen(false);
-        if (accept && (wantsUpdates || wantsPromos)) {
-          toast.success("¡Suscripto! Te avisaremos por mail cuando haya nuevas funciones o descuentos.");
-        }
+      if (res.ok && accept && (wantsUpdates || wantsPromos)) {
+        toast.success("¡Suscripto! Te avisaremos por mail cuando haya nuevas funciones o descuentos.");
       }
     } catch {
-      setOptInOpen(false);
+      /* no bloquear al usuario */
     } finally {
       setSavingOptIn(false);
     }
@@ -210,7 +206,7 @@ export function ReleaseNoticeAndOptIn() {
               variant="outline"
               size="sm"
               onClick={() => {
-                cerrarAvisoActualizacion();
+                cerrarAvisoActualizacion(true);
                 window.setTimeout(() => {
                   window.dispatchEvent(new CustomEvent("app:open-tour"));
                 }, 260);
@@ -218,7 +214,7 @@ export function ReleaseNoticeAndOptIn() {
             >
               Ver tutorial de esta pantalla
             </Button>
-            <Button type="button" size="sm" onClick={cerrarAvisoActualizacion}>
+            <Button type="button" size="sm" onClick={() => cerrarAvisoActualizacion(false)}>
               Entendido
             </Button>
           </DialogFooter>
