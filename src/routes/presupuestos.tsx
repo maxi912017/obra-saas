@@ -5,6 +5,7 @@ import {
   BellRing,
   Calculator,
   CheckCircle2,
+  ChevronDown,
   CloudUpload,
   FileDown,
   FileSpreadsheet,
@@ -13,6 +14,7 @@ import {
   Sparkles,
   TrendingUp,
 } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -42,7 +44,7 @@ import {
 import { MATERIALES } from "@/lib/computo/data";
 import { useEmpresaProfile } from "@/lib/empresa-profile";
 import { downloadBlob, fmtMoney, fmtNum, slug } from "@/lib/format";
-import { blankObra, upsertObra, useAppState, type Obra } from "@/lib/obras-store";
+import { blankObra, updateSettings, upsertObra, useAppState, type Obra } from "@/lib/obras-store";
 import { DEFAULT_PDF_SECCIONES, pdfComputo } from "@/lib/pdf";
 import {
   buildItemsFromTemplate,
@@ -51,7 +53,17 @@ import {
   PRESUPUESTO_TEMPLATES,
   type PresupuestoTemplate,
 } from "@/lib/presupuesto-templates";
-import { JORNADA_HORAS, ZONAS_SALARIALES, type ZonaSalarial } from "@/lib/referencias";
+import {
+  CATEGORIAS_UOCRA,
+  COEFICIENTE_CARGAS_SOCIALES,
+  EDICION_REFERENCIAS,
+  horaDesdeDia,
+  JORNADA_HORAS,
+  valorDia,
+  valorHora,
+  ZONAS_SALARIALES,
+  type ZonaSalarial,
+} from "@/lib/referencias";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/presupuestos")({
@@ -662,6 +674,9 @@ function PresupuestosPage() {
         </section>
       )}
 
+      {/* Ajustes de mano de obra, costos por empleado y escala UOCRA */}
+      <AjustesCostosYUocra zona={zona} onZonaChange={setZona} />
+
       {/* Panel comercial de presupuesto */}
       <PresupuestoPanel
         results={computoAuto.results}
@@ -706,5 +721,240 @@ function PresupuestosPage() {
         }}
       />
     </div>
+  );
+}
+
+function AjustesCostosYUocra({
+  zona,
+  onZonaChange,
+}: {
+  zona: ZonaSalarial;
+  onZonaChange: (z: ZonaSalarial) => void;
+}) {
+  const { settings } = useAppState();
+  const [conCargas, setConCargas] = useState(false);
+  const [diaOficial, setDiaOficial] = useState("");
+  const [diaAyudante, setDiaAyudante] = useState("");
+
+  const aplicarDia = (rol: "oficial" | "ayudante", raw: string) => {
+    const v = Number(raw.replace(",", "."));
+    if (!Number.isFinite(v) || v <= 0) {
+      toast.error("Escribí cuánto se paga por día antes de convertir a valor hora.");
+      return;
+    }
+    const hora = Math.round(horaDesdeDia(v) * 100) / 100;
+    updateSettings(rol === "oficial" ? { valorHoraOficial: hora } : { valorHoraAyudante: hora });
+    toast.success(`Valor hora ${rol}: ${fmtMoney(hora)} (${fmtMoney(v)} / ${JORNADA_HORAS} h)`);
+  };
+
+  const usarUocra = (clave: string, rol: "oficial" | "ayudante", hora: number) => {
+    const v = Math.round(hora * 100) / 100;
+    updateSettings(rol === "oficial" ? { valorHoraOficial: v } : { valorHoraAyudante: v });
+    toast.success(
+      `${rol === "oficial" ? "Valor hora oficial" : "Valor hora ayudante"}: ${fmtMoney(v)} (referencia ${clave.replace(/_/g, " ")})`,
+    );
+  };
+
+  return (
+    <section className="grid gap-3 lg:grid-cols-2">
+      <Collapsible className="rounded-xl border bg-card p-4 shadow-card">
+        <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 text-left">
+          <div>
+            <h2 className="text-sm font-bold">Costos por empleado</h2>
+            <p className="text-xs text-muted-foreground">
+              Oficial {settings.valorHoraOficial > 0 ? fmtMoney(settings.valorHoraOficial) : "—"}/h ·
+              Ayudante {settings.valorHoraAyudante > 0 ? fmtMoney(settings.valorHoraAyudante) : "—"}/h
+            </p>
+          </div>
+          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+        </CollapsibleTrigger>
+        <CollapsibleContent className="space-y-3 pt-3">
+          <p className="text-xs text-muted-foreground">
+            Valor hora de la cuadrilla para calcular mano de obra en presupuestos.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="p-of">Valor hora oficial ($)</Label>
+              <Input
+                id="p-of"
+                type="number"
+                min="0"
+                inputMode="decimal"
+                className="h-9 text-right tabular"
+                value={settings.valorHoraOficial || ""}
+                placeholder="0"
+                onChange={(e) =>
+                  updateSettings({ valorHoraOficial: Math.max(0, Number(e.target.value) || 0) })
+                }
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="p-ay">Valor hora ayudante ($)</Label>
+              <Input
+                id="p-ay"
+                type="number"
+                min="0"
+                inputMode="decimal"
+                className="h-9 text-right tabular"
+                value={settings.valorHoraAyudante || ""}
+                placeholder="0"
+                onChange={(e) =>
+                  updateSettings({ valorHoraAyudante: Math.max(0, Number(e.target.value) || 0) })
+                }
+              />
+            </div>
+          </div>
+          <div className="grid gap-2 border-t pt-3 sm:grid-cols-2">
+            <div className="grid gap-1">
+              <Label className="text-xs">Pago por día al oficial ($)</Label>
+              <div className="flex gap-1.5">
+                <Input
+                  type="number"
+                  min="0"
+                  inputMode="decimal"
+                  className="h-8 text-right text-xs tabular"
+                  value={diaOficial}
+                  placeholder="0"
+                  onChange={(e) => setDiaOficial(e.target.value)}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 shrink-0 px-2 text-xs"
+                  onClick={() => aplicarDia("oficial", diaOficial)}
+                >
+                  A hora
+                </Button>
+              </div>
+            </div>
+            <div className="grid gap-1">
+              <Label className="text-xs">Pago por día al ayudante ($)</Label>
+              <div className="flex gap-1.5">
+                <Input
+                  type="number"
+                  min="0"
+                  inputMode="decimal"
+                  className="h-8 text-right text-xs tabular"
+                  value={diaAyudante}
+                  placeholder="0"
+                  onChange={(e) => setDiaAyudante(e.target.value)}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 shrink-0 px-2 text-xs"
+                  onClick={() => aplicarDia("ayudante", diaAyudante)}
+                >
+                  A hora
+                </Button>
+              </div>
+            </div>
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
+
+      <Collapsible className="rounded-xl border bg-card p-4 shadow-card">
+        <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 text-left">
+          <div>
+            <h2 className="text-sm font-bold">Ajustes y referencia UOCRA por día</h2>
+            <p className="text-xs text-muted-foreground">
+              Escala CCT 76/75 ({EDICION_REFERENCIAS}) · Zona {zona}
+            </p>
+          </div>
+          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+        </CollapsibleTrigger>
+        <CollapsibleContent className="space-y-3 pt-3">
+          <div className="grid grid-cols-2 gap-2">
+            <div className="grid gap-1">
+              <Label className="text-xs">Zona salarial</Label>
+              <Select value={zona} onValueChange={(v) => onZonaChange(v as ZonaSalarial)}>
+                <SelectTrigger className="h-8 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ZONAS_SALARIALES.map((z) => (
+                    <SelectItem key={z.clave} value={z.clave}>
+                      {z.etiqueta}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-1">
+              <Label className="text-xs">Base del cálculo</Label>
+              <Select
+                value={conCargas ? "cargas" : "jornal"}
+                onValueChange={(v) => setConCargas(v === "cargas")}
+              >
+                <SelectTrigger className="h-8 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="jornal">Solo jornal</SelectItem>
+                  <SelectItem value="cargas">Con cargas ({COEFICIENTE_CARGAS_SOCIALES}×)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div className="overflow-x-auto rounded-lg border">
+            <table className="w-full min-w-[380px] text-xs">
+              <thead className="bg-muted text-left text-[11px] text-muted-foreground">
+                <tr>
+                  <th className="px-2.5 py-1.5">Categoría</th>
+                  <th className="px-2.5 py-1.5 text-right">Por día</th>
+                  <th className="px-2.5 py-1.5 text-right">Usar como</th>
+                </tr>
+              </thead>
+              <tbody className="tabular">
+                {CATEGORIAS_UOCRA.map((c) => {
+                  const dia = valorDia(c, zona, conCargas);
+                  const hora = valorHora(c, zona, conCargas);
+                  if (!dia) return null;
+                  return (
+                    <tr key={c.clave} className="border-t">
+                      <td className="px-2.5 py-1.5">
+                        {c.nombre}
+                        <span className="block text-[10px] text-muted-foreground">
+                          {hora ? `${fmtMoney(hora)}/h` : "sueldo mensual"}
+                        </span>
+                      </td>
+                      <td className="px-2.5 py-1.5 text-right font-semibold">{fmtMoney(dia)}</td>
+                      <td className="px-2.5 py-1.5">
+                        {hora ? (
+                          <div className="flex justify-end gap-1">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 px-2 text-[11px]"
+                              onClick={() => usarUocra(c.clave, "oficial", hora)}
+                            >
+                              oficial
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 px-2 text-[11px]"
+                              onClick={() => usarUocra(c.clave, "ayudante", hora)}
+                            >
+                              ayudante
+                            </Button>
+                          </div>
+                        ) : (
+                          <span className="block text-right text-[10px] text-muted-foreground">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
+    </section>
   );
 }

@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCloudStatus } from "@/lib/cloud-sync";
+import { RELEASE_SEEN_PREFIX } from "@/components/app/ReleaseNoticeAndOptIn";
 
 const TOUR_PREFIX = "obrapro:tour_guiado:v3";
 
@@ -414,16 +415,22 @@ export function QuickTourDialog() {
     const mod = moduleFromPath(pathname);
     if (mod !== "inicio" && mod !== "presupuestos" && mod !== "calculadora") return;
     const key = moduleTourKey(mod);
+    const releaseKey = `${RELEASE_SEEN_PREFIX}${cloud.user?.id ?? "local"}`;
     try {
+      // Wait until the release notice has been dismissed so both dialogs never stack
+      if (!window.localStorage.getItem(releaseKey)) return;
       if (!window.localStorage.getItem(key)) {
-        const t = window.setTimeout(() => startModuleTour(mod, 0), 550);
+        const t = window.setTimeout(() => {
+          if (document.querySelector('[role="dialog"][data-state="open"]')) return;
+          startModuleTour(mod, 0);
+        }, 550);
         return () => window.clearTimeout(t);
       }
     } catch {
       /* ignorar */
     }
     return undefined;
-  }, [authReady, pathname, moduleTourKey, startModuleTour]);
+  }, [authReady, pathname, moduleTourKey, startModuleTour, cloud.user?.id]);
 
   // Listen to explicit "Ver tutorial" triggers across any module
   useEffect(() => {
@@ -554,7 +561,8 @@ export function QuickTourDialog() {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[70]"
+      className="fixed inset-0 z-[90]"
+      style={{ pointerEvents: "auto" }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="tour-step-title"

@@ -16,7 +16,7 @@ import { PORTAL_URL, useCloudStatus } from "@/lib/cloud-sync";
 export const APP_RELEASE_VERSION = "2026.12.31";
 const APP_DISPLAY_NAME = "ObraPro";
 const APP_SLUG_ID = "calculadora_obras";
-const RELEASE_SEEN_PREFIX = `obrapro:release_seen:${APP_RELEASE_VERSION}:`;
+export const RELEASE_SEEN_PREFIX = `obrapro:release_seen:${APP_RELEASE_VERSION}:`;
 const NEWSLETTER_DONE_PREFIX = "obrapro:newsletter_prompt_done:v1:";
 
 const RELEASE_HIGHLIGHTS = [
@@ -211,7 +211,9 @@ export function ReleaseNoticeAndOptIn() {
               size="sm"
               onClick={() => {
                 cerrarAvisoActualizacion();
-                window.dispatchEvent(new CustomEvent("app:open-tour"));
+                window.setTimeout(() => {
+                  window.dispatchEvent(new CustomEvent("app:open-tour"));
+                }, 260);
               }}
             >
               Ver tutorial de esta pantalla

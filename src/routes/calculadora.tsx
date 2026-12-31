@@ -419,16 +419,6 @@ function Calculadora() {
               <h1 className="font-display text-3xl font-bold sm:text-4xl">Calculadora de materiales</h1>
               <AyudaSeccion seccion="calculadora" />
             </div>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Módulo exclusivo de <b>cómputo físico de materiales</b> y lista para corralón.{" "}
-              <Link
-                to="/presupuestos"
-                search={source ? { obra: source.id } : {}}
-                className="font-semibold text-primary underline underline-offset-2"
-              >
-                Ir al módulo separado de Presupuestos ($)
-              </Link>
-            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button onClick={save} className="h-10 md:h-9"><Save className="h-4 w-4" /> Guardar{dirty ? " *" : ""}</Button>
@@ -510,7 +500,7 @@ function Calculadora() {
               <ObraDialog obra={draft} trigger={<Button variant="secondary" size="sm" className="h-9">Datos</Button>} onSaved={(o) => navigate({ search: { obra: o.id } })} />
               <CollapsibleTrigger asChild>
                 <Button type="button" variant="outline" size="sm" className="group h-9 gap-1.5 text-xs">
-                  Ajustes y UOCRA
+                  Parámetros de cómputo
                   <ChevronDown className="h-3.5 w-3.5 transition-transform group-data-[state=open]:rotate-180" />
                 </Button>
               </CollapsibleTrigger>
@@ -518,14 +508,12 @@ function Calculadora() {
           </div>
 
           <CollapsibleContent className="mt-4 space-y-4 border-t pt-4">
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="grid grid-cols-3 gap-3">
               <Stat label="Tareas con cantidad" value={String(results.length)} />
               <Stat label="Horas oficial" value={fmtNum(tot.horasOficial, 1)} />
               <Stat label="Horas ayudante" value={fmtNum(tot.horasAyudante, 1)} />
-              <Stat label="Costo estimado" value={tot.total > 0 ? fmtMoney(tot.total) : "Cargá precios"} accent />
             </div>
             <Settings />
-            <UocraReference />
           </CollapsibleContent>
         </Collapsible>
 
@@ -559,7 +547,7 @@ function Calculadora() {
             {activeTab === "analitico" && "Planilla por locales, descuento de aberturas y cómputo rubro por rubro."}
             {activeTab === "parametrico" && "Estimación rápida partiendo de los m² totales de la vivienda u obra."}
             {activeTab === "pedido" && "Lista consolidada de compras redondeadas para pasar al corralón."}
-            {activeTab === "mano" && "Horas oficiales y ayudantes estimadas según escala UOCRA."}
+            {activeTab === "mano" && "Horas estimadas de oficial y ayudante según las tareas computadas."}
           </p>
 
           <TabsContent value="rapido" className="mt-4">
@@ -766,213 +754,43 @@ function Stat({ label, value, accent }: { label: string; value: string; accent?:
 function Settings() {
   const { settings } = useAppState();
   return (
-    <section className="grid gap-4 lg:grid-cols-2">
-      <Collapsible className="rounded-xl border bg-card p-4 shadow-card">
-        <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 text-left">
-          <div>
-            <h2 className="text-base font-bold">Costos por empleado</h2>
-            <p className="text-xs text-muted-foreground">
-              Oficial {settings.valorHoraOficial > 0 ? fmtMoney(settings.valorHoraOficial) : "—"}/h ·
-              Ayudante {settings.valorHoraAyudante > 0 ? fmtMoney(settings.valorHoraAyudante) : "—"}/h
-            </p>
-          </div>
-          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
-        </CollapsibleTrigger>
-        <CollapsibleContent className="pt-3">
-          <p className="text-xs text-muted-foreground">
-            Valor hora de la cuadrilla según la paritaria vigente. Rige para todas las obras.
-          </p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-1.5">
-              <Label htmlFor="s-of">Valor hora oficial ($)</Label>
-              <Input id="s-of" type="number" min="0" inputMode="decimal" className="h-11 text-right tabular md:h-9" value={settings.valorHoraOficial || ""} placeholder="0" onChange={(e) => updateSettings({ valorHoraOficial: num(e.target.value) })} />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="s-ay">Valor hora ayudante ($)</Label>
-              <Input id="s-ay" type="number" min="0" inputMode="decimal" className="h-11 text-right tabular md:h-9" value={settings.valorHoraAyudante || ""} placeholder="0" onChange={(e) => updateSettings({ valorHoraAyudante: num(e.target.value) })} />
-            </div>
-          </div>
-          <div className="mt-3 border-t pt-3">
-            <p className="text-xs text-muted-foreground">
-              ¿Pagás por jornada? Escribí el monto del día y lo pasamos a valor hora con la jornada de{" "}
-              {JORNADA_HORAS} h.
-            </p>
-            <div className="mt-2 grid gap-3 sm:grid-cols-2">
-              <CampoPorDia label="Pago por día al oficial" onApply={(v) => updateSettings({ valorHoraOficial: Math.round(horaDesdeDia(v) * 100) / 100 })} />
-              <CampoPorDia label="Pago por día al ayudante" onApply={(v) => updateSettings({ valorHoraAyudante: Math.round(horaDesdeDia(v) * 100) / 100 })} />
-            </div>
-          </div>
-        </CollapsibleContent>
-      </Collapsible>
-
-      <Collapsible className="rounded-xl border bg-card p-4 shadow-card">
-        <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 text-left">
-          <div>
-            <h2 className="text-base font-bold">Parámetros de cómputo</h2>
-            <p className="text-xs text-muted-foreground">
-              {settings.desperdicioDiferenciado ? "Desp. diferenciado por material" : `Desperdicio ${settings.desperdicio}%`} · Bolsa {settings.bolsaCemento} kg · Barra {settings.barraHierro} m
-            </p>
-          </div>
-          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
-        </CollapsibleTrigger>
-        <CollapsibleContent className="pt-3">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="s-desp">Desperdicio (%)</Label>
-              <Input id="s-desp" type="number" min="0" step="1" disabled={Boolean(settings.desperdicioDiferenciado)} className="h-11 text-right tabular md:h-9" value={settings.desperdicio} onChange={(e) => updateSettings({ desperdicio: num(e.target.value) })} />
-            </div>
-            <div className="grid gap-1.5">
-              <Label>Bolsa de cemento</Label>
-              <Select value={String(settings.bolsaCemento)} onValueChange={(v) => updateSettings({ bolsaCemento: v === "25" ? 25 : 50 })}>
-                <SelectTrigger className="h-11 md:h-9"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="50">50 kg</SelectItem>
-                  <SelectItem value="25">25 kg</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="s-barra">Metros por barra</Label>
-              <Input id="s-barra" type="number" min="1" step="1" className="h-11 text-right tabular md:h-9" value={settings.barraHierro} onChange={(e) => updateSettings({ barraHierro: num(e.target.value) || 12 })} />
-            </div>
-          </div>
-          <label className="mt-3 flex cursor-pointer items-center gap-2 border-t pt-3 text-xs text-muted-foreground">
-            <Checkbox
-              checked={Boolean(settings.desperdicioDiferenciado)}
-              onCheckedChange={(v) => updateSettings({ desperdicioDiferenciado: v === true })}
-            />
-            <span>
-              Usar desperdicio diferenciado por material (cemento 3%, áridos 5–6%, ladrillos 5–6%, acero 6–7%, cerámicos 7–8%, mallas/nylon 10%).
-            </span>
-          </label>
-        </CollapsibleContent>
-      </Collapsible>
-    </section>
-  );
-}
-
-/** Entrada de "cuánto pagamos por día": la empresa decide el monto, la app lo pasa a hora. */
-function CampoPorDia({ label, onApply }: { label: string; onApply: (montoPorDia: number) => void }) {
-  const [dia, setDia] = useState("");
-  const aplicar = () => {
-    const v = num(dia);
-    if (v <= 0) {
-      toast.error(`Escribí cuánto se paga por día (${label.toLowerCase()}).`);
-      return;
-    }
-    onApply(v);
-    toast.success(`${label}: ${fmtMoney(v)} por día = ${fmtNum(horaDesdeDia(v))} $/hora`);
-  };
-  return (
-    <div className="grid gap-1.5">
-      <Label>{label} ($)</Label>
-      <div className="flex gap-2">
-        <Input type="number" min="0" inputMode="decimal" aria-label={`${label} en pesos por día`} className="h-11 text-right tabular md:h-9" value={dia} placeholder="0" onChange={(e) => setDia(e.target.value)} onKeyDown={(e) => e.key === "Enter" && aplicar()} />
-        <Button variant="outline" size="sm" className="h-11 shrink-0 px-3 md:h-9" onClick={aplicar}>
-          A valor hora
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-/** Escala UOCRA como referencia: nunca pisa lo que carga la empresa. */
-function UocraReference() {
-  const { settings } = useAppState();
-  const [zona, setZona] = useState<ZonaSalarial>("A");
-  const [conCargas, setConCargas] = useState(false);
-
-  const usar = (clave: string, rol: "oficial" | "ayudante", hora: number) => {
-    const v = Math.round(hora * 100) / 100;
-    updateSettings(rol === "oficial" ? { valorHoraOficial: v } : { valorHoraAyudante: v });
-    toast.success(`${rol === "oficial" ? "Valor hora oficial" : "Valor hora ayudante"}: ${fmtMoney(v)} (referencia ${clave.replace(/_/g, " ")})`);
-  };
-
-  return (
-    <Collapsible className="rounded-xl border bg-card p-4 shadow-card">
-      <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 text-left">
-        <div>
-          <h2 className="text-base font-bold">Referencia UOCRA por día</h2>
-          <p className="text-xs text-muted-foreground">
-            Escala CCT 76/75 ({EDICION_REFERENCIAS}) · Zona {zona}
-          </p>
-        </div>
-        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
-      </CollapsibleTrigger>
-      <CollapsibleContent className="pt-3">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <section className="rounded-xl border bg-card p-4 shadow-card">
+      <div>
+        <h2 className="text-base font-bold">Parámetros de cómputo</h2>
         <p className="text-xs text-muted-foreground">
-          Jornada de {JORNADA_HORAS} h. Es una guía: cada empresa paga lo que decide, y el valor que cargás arriba siempre manda.
+          {settings.desperdicioDiferenciado ? "Desp. diferenciado por material" : `Desperdicio ${settings.desperdicio}%`} · Bolsa {settings.bolsaCemento} kg · Barra {settings.barraHierro} m
         </p>
-        <div className="grid grid-cols-2 gap-2 sm:w-80">
-          <div className="grid gap-1.5">
-            <Label>Zona salarial</Label>
-            <Select value={zona} onValueChange={(v) => setZona(v as ZonaSalarial)}>
-              <SelectTrigger className="h-11 md:h-9"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {ZONAS_SALARIALES.map((z) => <SelectItem key={z.clave} value={z.clave}>{z.etiqueta}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-1.5">
-            <Label>Base del cálculo</Label>
-            <Select value={conCargas ? "cargas" : "jornal"} onValueChange={(v) => setConCargas(v === "cargas")}>
-              <SelectTrigger className="h-11 md:h-9"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="jornal">Solo jornal</SelectItem>
-                <SelectItem value="cargas">Con cargas ({COEFICIENTE_CARGAS_SOCIALES}×)</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-1.5">
+          <Label htmlFor="s-desp">Desperdicio (%)</Label>
+          <Input id="s-desp" type="number" min="0" step="1" disabled={Boolean(settings.desperdicioDiferenciado)} className="h-11 text-right tabular md:h-9" value={settings.desperdicio} onChange={(e) => updateSettings({ desperdicio: num(e.target.value) })} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label>Bolsa de cemento</Label>
+          <Select value={String(settings.bolsaCemento)} onValueChange={(v) => updateSettings({ bolsaCemento: v === "25" ? 25 : 50 })}>
+            <SelectTrigger className="h-11 md:h-9"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="50">50 kg</SelectItem>
+              <SelectItem value="25">25 kg</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="s-barra">Metros por barra</Label>
+          <Input id="s-barra" type="number" min="1" step="1" className="h-11 text-right tabular md:h-9" value={settings.barraHierro} onChange={(e) => updateSettings({ barraHierro: num(e.target.value) || 12 })} />
         </div>
       </div>
-
-      <div className="mt-3 overflow-x-auto rounded-lg border">
-        <table className="w-full min-w-[420px] text-sm">
-          <thead className="bg-muted text-left text-xs text-muted-foreground">
-            <tr>
-              <th className="px-3 py-2">Categoría</th>
-              <th className="px-3 py-2 text-right">Por día</th>
-              <th className="px-3 py-2 text-right">Usar como</th>
-            </tr>
-          </thead>
-          <tbody className="tabular">
-            {CATEGORIAS_UOCRA.map((c) => {
-              const dia = valorDia(c, zona, conCargas);
-              const hora = valorHora(c, zona, conCargas);
-              if (!dia) return null;
-              return (
-                <tr key={c.clave} className="border-t">
-                  <td className="px-3 py-2">
-                    {c.nombre}
-                    <span className="block text-xs text-muted-foreground">
-                      {hora ? `${fmtMoney(hora)} por hora` : "sueldo mensual, sin valor hora"}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2 text-right font-semibold">{fmtMoney(dia)}</td>
-                  <td className="px-3 py-2">
-                    {hora ? (
-                      <div className="flex justify-end gap-1">
-                        <Button variant="ghost" size="sm" className="h-11 px-3 text-xs md:h-8 md:px-2" onClick={() => usar(c.clave, "oficial", hora)} disabled={Math.round(settings.valorHoraOficial * 100) === Math.round(hora * 100)}>
-                          oficial
-                        </Button>
-                        <Button variant="ghost" size="sm" className="h-11 px-3 text-xs md:h-8 md:px-2" onClick={() => usar(c.clave, "ayudante", hora)} disabled={Math.round(settings.valorHoraAyudante * 100) === Math.round(hora * 100)}>
-                          ayudante
-                        </Button>
-                      </div>
-                    ) : (
-                      <span className="block text-right text-xs text-muted-foreground">no aplica</span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <p className="mt-2 text-[11px] leading-snug text-muted-foreground">{CERP_AR_LICENCIA}</p>
-      </CollapsibleContent>
-    </Collapsible>
+      <label className="mt-3 flex cursor-pointer items-center gap-2 border-t pt-3 text-xs text-muted-foreground">
+        <Checkbox
+          checked={Boolean(settings.desperdicioDiferenciado)}
+          onCheckedChange={(v) => updateSettings({ desperdicioDiferenciado: v === true })}
+        />
+        <span>
+          Usar desperdicio diferenciado por material (cemento 3%, áridos 5–6%, ladrillos 5–6%, acero 6–7%, cerámicos 7–8%, mallas/nylon 10%).
+        </span>
+      </label>
+    </section>
   );
 }
 
