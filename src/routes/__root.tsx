@@ -29,6 +29,7 @@ import { MobileBottomNav } from "@/components/app/MobileBottomNav";
 import { PrivacyToggle } from "@/components/app/PrivacyToggle";
 import { QuickHubHeaderButton } from "@/components/app/QuickHubWidget";
 import { QuickTourDialog } from "@/components/app/QuickTourDialog";
+import { ReleaseNoticeAndOptIn } from "@/components/app/ReleaseNoticeAndOptIn";
 import { UserMenu } from "@/components/app/UserMenu";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -276,6 +277,7 @@ function RootComponent() {
           </div>
           <MobileBottomNav />
           <QuickTourDialog />
+          <ReleaseNoticeAndOptIn />
         </SidebarProvider>
       </AuthGate>
       <Toaster richColors position="top-center" />
