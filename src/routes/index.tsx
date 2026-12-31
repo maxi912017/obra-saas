@@ -20,6 +20,7 @@ import {
   PanelAccionesEnObra,
   QuickRecordatorioModal,
 } from "@/components/app/AccionesCampoObra";
+import { QuickActionHubCard } from "@/components/app/QuickHubWidget";
 import { ObraCard } from "@/components/app/ObraCard";
 import { ObraDialog } from "@/components/app/ObraDialog";
 import { AyudaSeccion } from "@/components/app/AyudaSeccion";
@@ -174,6 +175,8 @@ function Dashboard() {
           />
         </div>
       </section>
+
+      <QuickActionHubCard />
 
       <section data-tour="kpis-resumen" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCompacto

@@ -19,6 +19,7 @@ import { Route as DocumentosRouteImport } from './routes/documentos'
 import { Route as FinanzasRouteImport } from './routes/finanzas'
 import { Route as GerenciaRouteImport } from './routes/gerencia'
 import { Route as PersonalRouteImport } from './routes/personal'
+import { Route as PresupuestosRouteImport } from './routes/presupuestos'
 import { Route as SubcontratosRouteImport } from './routes/subcontratos'
 import { Route as ObrasIndexRouteImport } from './routes/obras/index'
 import { Route as ObrasIdRouteImport } from './routes/obras/$id'
@@ -74,6 +75,11 @@ const PersonalRoute = PersonalRouteImport.update({
   path: '/personal',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PresupuestosRoute = PresupuestosRouteImport.update({
+  id: '/presupuestos',
+  path: '/presupuestos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SubcontratosRoute = SubcontratosRouteImport.update({
   id: '/subcontratos',
   path: '/subcontratos',
@@ -106,6 +112,7 @@ export interface FileRoutesByFullPath {
   '/finanzas': typeof FinanzasRoute
   '/gerencia': typeof GerenciaRoute
   '/personal': typeof PersonalRoute
+  '/presupuestos': typeof PresupuestosRoute
   '/subcontratos': typeof SubcontratosRoute
   '/obras/$id': typeof ObrasIdRoute
   '/obras/': typeof ObrasIndexRoute
@@ -122,6 +129,7 @@ export interface FileRoutesByTo {
   '/finanzas': typeof FinanzasRoute
   '/gerencia': typeof GerenciaRoute
   '/personal': typeof PersonalRoute
+  '/presupuestos': typeof PresupuestosRoute
   '/subcontratos': typeof SubcontratosRoute
   '/obras/$id': typeof ObrasIdRoute
   '/obras': typeof ObrasIndexRoute
@@ -139,6 +147,7 @@ export interface FileRoutesById {
   '/finanzas': typeof FinanzasRoute
   '/gerencia': typeof GerenciaRoute
   '/personal': typeof PersonalRoute
+  '/presupuestos': typeof PresupuestosRoute
   '/subcontratos': typeof SubcontratosRoute
   '/obras/$id': typeof ObrasIdRoute
   '/obras/': typeof ObrasIndexRoute
@@ -157,6 +166,7 @@ export interface FileRouteTypes {
     | '/finanzas'
     | '/gerencia'
     | '/personal'
+    | '/presupuestos'
     | '/subcontratos'
     | '/obras/$id'
     | '/obras/'
@@ -173,6 +183,7 @@ export interface FileRouteTypes {
     | '/finanzas'
     | '/gerencia'
     | '/personal'
+    | '/presupuestos'
     | '/subcontratos'
     | '/obras/$id'
     | '/obras'
@@ -189,6 +200,7 @@ export interface FileRouteTypes {
     | '/finanzas'
     | '/gerencia'
     | '/personal'
+    | '/presupuestos'
     | '/subcontratos'
     | '/obras/$id'
     | '/obras/'
@@ -206,6 +218,7 @@ export interface RootRouteChildren {
   FinanzasRoute: typeof FinanzasRoute
   GerenciaRoute: typeof GerenciaRoute
   PersonalRoute: typeof PersonalRoute
+  PresupuestosRoute: typeof PresupuestosRoute
   SubcontratosRoute: typeof SubcontratosRoute
   ObrasIdRoute: typeof ObrasIdRoute
   ObrasIndexRoute: typeof ObrasIndexRoute
@@ -284,6 +297,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PersonalRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/presupuestos': {
+      id: '/presupuestos'
+      path: '/presupuestos'
+      fullPath: '/presupuestos'
+      preLoaderRoute: typeof PresupuestosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/subcontratos': {
       id: '/subcontratos'
       path: '/subcontratos'
@@ -326,6 +346,7 @@ const rootRouteChildren: RootRouteChildren = {
   FinanzasRoute: FinanzasRoute,
   GerenciaRoute: GerenciaRoute,
   PersonalRoute: PersonalRoute,
+  PresupuestosRoute: PresupuestosRoute,
   SubcontratosRoute: SubcontratosRoute,
   ObrasIdRoute: ObrasIdRoute,
   ObrasIndexRoute: ObrasIndexRoute,

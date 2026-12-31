@@ -27,6 +27,7 @@ import { AuthGate, LicenseBadge, TrialBanner } from "@/components/app/AuthGate";
 import { InstallAppButton } from "@/components/app/InstallAppButton";
 import { MobileBottomNav } from "@/components/app/MobileBottomNav";
 import { PrivacyToggle } from "@/components/app/PrivacyToggle";
+import { QuickHubHeaderButton } from "@/components/app/QuickHubWidget";
 import { QuickTourDialog } from "@/components/app/QuickTourDialog";
 import { UserMenu } from "@/components/app/UserMenu";
 import { Button } from "@/components/ui/button";
@@ -189,6 +190,7 @@ function RootComponent() {
                   </span>
                 </div>
                 <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+                  <QuickHubHeaderButton />
                   <AsistenteObraModal
                     listenGlobalEvent
                     trigger={

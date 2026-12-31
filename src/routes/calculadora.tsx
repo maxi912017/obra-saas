@@ -1,7 +1,7 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, Calculator, ChevronDown, CloudUpload, FileDown, FileText, FolderOpen, Info, MessageCircle, MoreVertical, Plus, Save, Share2, Sparkles, Trash2 } from "lucide-react";
+import { AlertTriangle, Calculator, ChevronDown, CloudUpload, FileDown, FileSpreadsheet, FileText, FolderOpen, Info, MessageCircle, MoreVertical, Plus, Save, Share2, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -29,7 +29,6 @@ import { PreExportCheckDialog, auditarDatosPreEnvio, type PreExportModo } from "
 import { PrintReport } from "@/components/app/PrintReport";
 import { CatalogoModal } from "@/components/app/CatalogoModal";
 import { PlanillaLocalesPanel } from "@/components/app/PlanillaLocalesPanel";
-import { PresupuestoPanel } from "@/components/app/PresupuestoPanel";
 import { CalculoRapidoPanel } from "@/components/app/CalculoRapidoPanel";
 import { MiniCalcDimensional } from "@/components/app/MiniCalcDimensional";
 import { QtyStepperInput } from "@/components/app/QtyStepperInput";
@@ -139,7 +138,22 @@ function Calculadora() {
     setDirty(true);
   };
   const patchCantidades = (patch: Cantidades) => {
-    setDraft((d) => ({ ...d, cantidades: { ...d.cantidades, ...patch } }));
+    setDraft((d) => {
+      const next = { ...d, cantidades: { ...d.cantidades, ...patch } };
+      const nextRes = calcAll(next.cantidades, settings);
+      const nextPed = consolidate(nextRes, settings);
+      if (nextPed.length > 0) {
+        toast.success(`Cómputo de materiales actualizado (${nextPed.length} insumos)`, {
+          description: "Podés enviarlo rápido por WhatsApp o descargarlo completo en PDF si querés.",
+          duration: 6000,
+          action: {
+            label: "PDF completo",
+            onClick: () => setPdfDialogOpen(true),
+          },
+        });
+      }
+      return next;
+    });
     setDirty(true);
   };
 
@@ -223,6 +237,14 @@ function Calculadora() {
       search.tab === "mano",
   );
   useEffect(() => {
+    if (search.tab === "presupuesto") {
+      void navigate({
+        to: "/presupuestos",
+        search: source ? { obra: source.id } : {},
+        replace: true,
+      });
+      return;
+    }
     if (search.tab) {
       setActiveTab(search.tab);
       if (
@@ -233,7 +255,7 @@ function Calculadora() {
         setModoCompleto(true);
       }
     }
-  }, [search.tab]);
+  }, [search.tab, navigate, source]);
 
   const ejecutarDescargaPdf = async (overrideSecciones?: Partial<PdfSecciones>) => {
     try {
@@ -398,7 +420,14 @@ function Calculadora() {
               <AyudaSeccion seccion="calculadora" />
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              Separamos el <b>cálculo físico (corralón)</b> del <b>presupuesto en pesos (cliente)</b> para que sea más rápido.
+              Módulo exclusivo de <b>cómputo físico de materiales</b> y lista para corralón.{" "}
+              <Link
+                to="/presupuestos"
+                search={source ? { obra: source.id } : {}}
+                className="font-semibold text-primary underline underline-offset-2"
+              >
+                Ir al módulo separado de Presupuestos ($)
+              </Link>
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -411,6 +440,11 @@ function Calculadora() {
               className="h-10 md:h-9"
             >
               <Share2 className="h-4 w-4" /> Compartir
+            </Button>
+            <Button asChild variant="secondary" className="h-10 md:h-9">
+              <Link to="/presupuestos" search={source ? { obra: source.id } : {}}>
+                <FileSpreadsheet className="h-4 w-4" /> Presupuestos ($)
+              </Link>
             </Button>
             <div className="hidden flex-wrap items-center gap-2 md:flex">
               <Button variant="outline" onClick={() => fileRef.current?.click()} className="h-9"><FolderOpen className="h-4 w-4" /> Cargar .json</Button>
@@ -499,7 +533,6 @@ function Calculadora() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <TabsList className="h-auto w-full flex-wrap justify-start sm:w-auto">
               <TabsTrigger value="rapido">Cálculo rápido</TabsTrigger>
-              <TabsTrigger value="presupuesto">Presupuesto ($)</TabsTrigger>
               <TabsTrigger value="pedido">Lista de materiales</TabsTrigger>
               {modoCompleto && (
                 <>
@@ -527,7 +560,6 @@ function Calculadora() {
             {activeTab === "parametrico" && "Estimación rápida partiendo de los m² totales de la vivienda u obra."}
             {activeTab === "pedido" && "Lista consolidada de compras redondeadas para pasar al corralón."}
             {activeTab === "mano" && "Horas oficiales y ayudantes estimadas según escala UOCRA."}
-            {activeTab === "presupuesto" && "Cotización comercial en pesos: trabajo completo o solo mano de obra, con ítems editables."}
           </p>
 
           <TabsContent value="rapido" className="mt-4">
@@ -582,20 +614,6 @@ function Calculadora() {
               cuadrillas={cuadrillas}
               duracion={duracion}
               onCuadrillasChange={(v) => setQty(CUADRILLAS_KEY, Math.max(1, Math.round(v)))}
-            />
-          </TabsContent>
-
-          <TabsContent value="presupuesto" className="mt-4">
-            <PresupuestoPanel
-              results={results}
-              settings={settings}
-              tot={tot}
-              superficie={draft.superficie || 0}
-              config={presupuestoConfig}
-              resumen={presupuestoResumen}
-              onChange={setPresupuestoConfig}
-              onDescargarPdf={() => void descargarPdf({ presupuesto: true })}
-              onCompartirWhatsapp={solicitarSharePresupuesto}
             />
           </TabsContent>
         </Tabs>

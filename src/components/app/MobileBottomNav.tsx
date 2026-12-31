@@ -1,7 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Calculator, HardHat, LayoutDashboard, Menu, Plus } from "lucide-react";
+import { Calculator, FileSpreadsheet, HardHat, LayoutDashboard, Plus } from "lucide-react";
 import { QuickAddMenuModal } from "@/components/app/AccionesCampoObra";
-import { useSidebar } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 
 /**
@@ -9,7 +8,6 @@ import { cn } from "@/lib/utils";
  */
 export function MobileBottomNav() {
   const path = useRouterState({ select: (r) => r.location.pathname });
-  const { setOpenMobile } = useSidebar();
 
   const itemCls = (active: boolean) =>
     cn(
@@ -62,21 +60,13 @@ export function MobileBottomNav() {
         <span>Calcular</span>
       </Link>
 
-      <button
-        type="button"
-        onClick={() => setOpenMobile(true)}
-        className={itemCls(
-          path.startsWith("/documentos") ||
-            path.startsWith("/finanzas") ||
-            path.startsWith("/personal") ||
-            path.startsWith("/clientes") ||
-            path.startsWith("/configuracion"),
-        )}
-        aria-label="Abrir menú completo"
+      <Link
+        to="/presupuestos"
+        className={itemCls(path.startsWith("/presupuestos"))}
       >
-        <Menu className="h-5 w-5" />
-        <span>Más</span>
-      </button>
+        <FileSpreadsheet className="h-5 w-5" />
+        <span>Presup.</span>
+      </Link>
     </nav>
   );
 }

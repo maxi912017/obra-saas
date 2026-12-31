@@ -1,6 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   Calculator,
+  FileSpreadsheet,
   FolderOpen,
   HardHat,
   LayoutDashboard,
@@ -29,7 +30,8 @@ import { ErrorLogButton } from "./ErrorLogButton";
 const secciones = [
   { title: "Inicio y Agenda", url: "/", icon: LayoutDashboard },
   { title: "Obras y Cómputos", url: "/obras", icon: HardHat },
-  { title: "Calculadora rápida", url: "/calculadora", icon: Calculator, tour: "nav-calculadora" },
+  { title: "Calculadora de materiales", url: "/calculadora", icon: Calculator, tour: "nav-calculadora" },
+  { title: "Presupuestos ($)", url: "/presupuestos", icon: FileSpreadsheet },
   { title: "Archivos en la nube", url: "/documentos", icon: FolderOpen },
   { title: "Pagos y Caja", url: "/finanzas", icon: Wallet },
   { title: "Contactos", url: "/clientes", icon: Users },
